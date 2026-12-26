@@ -13,6 +13,8 @@ The kitchen is finished. The rest of the house and the palace come next.
     npm test         # physics, puzzles, connection
     npm run build && node tests/online.e2e.cjs   # two real browsers joining by code
 
+`npm run build` writes the finished website into `docs/`, which GitHub Pages serves from the `main` branch.
+
 The kitchen is modelled and lit by the scripts in `tools/` (Blender), and the results are in `public/assets/`.
 
 Players connect browser to browser. The free PeerJS service only introduces them (and relays when a network blocks direct connections). Voice goes to your friend live and is never recorded.
