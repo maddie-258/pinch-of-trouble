@@ -26,7 +26,7 @@ export async function loadScene(name, manifest, renderer, onProgress) {
   const hdr = new HDRLoader().parse(await blobs['probe.hdr'].arrayBuffer());
   const eq = new THREE.DataTexture(hdr.data, hdr.width, hdr.height, THREE.RGBAFormat, hdr.type); eq.mapping = THREE.EquirectangularReflectionMapping; eq.minFilter = eq.magFilter = THREE.LinearFilter; eq.flipY = true; eq.needsUpdate = true;
   const pm = new THREE.PMREMGenerator(renderer), env = pm.fromEquirectangular(eq).texture; pm.dispose(); eq.dispose();
-  const sky = new THREE.Texture(await createImageBitmap(blobs['garden.webp'])); sky.mapping = THREE.EquirectangularReflectionMapping; sky.colorSpace = THREE.SRGBColorSpace; sky.flipY = false; sky.needsUpdate = true;
+  const sky = new THREE.Texture(await createImageBitmap(blobs['garden.webp'], { imageOrientation: 'flipY' })); sky.mapping = THREE.EquirectangularReflectionMapping; sky.colorSpace = THREE.SRGBColorSpace; sky.flipY = false; sky.needsUpdate = true;
   return { gltf, lms, env, sky };
 }
 
@@ -37,7 +37,7 @@ export function bakeMaterial(m, lightMap, aniso) {
   m.onBeforeCompile = (s) => {
     s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps
       .replace('iblIrradiance += getIBLIrradiance( geometryNormal );', '')
-      .replace('radiance += iblRadiance;', 'radiance += iblRadiance * clamp( dot( lightMapIrradiance, vec3( .55 ) ), .06, 1. );'));
+      .replace('radiance += iblRadiance;', 'radiance += iblRadiance * mix( clamp( dot( lightMapIrradiance, vec3( .55 ) ), .06, 1. ), .8, metalnessFactor ); // metals have no diffuse bake to go by'));
   };
   m.customProgramCacheKey = () => 'baked'; return m;
 }

@@ -10,7 +10,7 @@ export const clearSave = () => { try { localStorage.removeItem(SAVE); } catch {}
 export class Game {
   /** @param o { R, level, geo, net|null, me: 0|1, resume } */
   constructor(o) {
-    Object.assign(this, o); this.solo = !o.net; this.active = o.me; this.running = false; this.acc = 0; this.events = []; this.buf = []; this.sendT = 0; this.snapT = 0; this.clock = null; this.time = o.resume?.time || 0;
+    Object.assign(this, o); this.solo = !o.net; this.active = o.me; this.running = false; this.acc = 0; this.events = []; this.buf = []; this.sendT = 0; this.snapT = 0; this.clock = null; this.delay = 95; this.time = o.resume?.time || 0;
     this.host = this.solo || o.net.isHost;
     this.sim = new Sim(o.R, o.level, o.geo, { host: this.host, local: this.solo ? [0, 1] : [this.me] });
     if (o.resume) this.restore(o.resume);
@@ -58,13 +58,15 @@ export class Game {
   fast(m) {
     const now = performance.now(), off = now - m.at;
     this.clock = this.clock === null || off < this.clock - 250 || off > this.clock + 600 ? off : Math.min(off, this.clock + 0.4); // earliest arrival wins
+    // Buffer just as much as this connection needs: a steady line stays snappy, a jittery one stays smooth
+    this.late = Math.max(off - this.clock, (this.late ?? 40) * 0.992); this.delay += (Math.min(260, Math.max(75, this.late + 60)) - this.delay) * 0.06;
     this.buf.push({ at: m.at, s: m.s }); if (this.buf.length > 40) this.buf.shift();
     if (m.w && !this.host) this.sim.applySnapshot(m.w);
   }
-  /** Show the friend a tenth of a second in the past, which hides uneven delivery. */
+  /** Show the friend a fraction of a second in the past, which hides uneven delivery. */
   interpolate() {
     const b = this.buf; if (!b.length) return;
-    const t = performance.now() - this.clock - 85, r = this.sim.players[1 - this.me];
+    const t = performance.now() - this.clock - this.delay, r = this.sim.players[1 - this.me];
     while (b.length > 2 && b[1].at <= t) b.shift();
     const a = b[0], c = b[1];
     if (!c || t <= a.at) { const k = Math.min(0.12, Math.max(0, (t - a.at) / 1000)); r.net = { ...a.s, p: a.s.p.map((x, i) => x + (a.s.f & 4 ? 0 : a.s.v[i] * k)) }; return; }

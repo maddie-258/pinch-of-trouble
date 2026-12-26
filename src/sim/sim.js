@@ -175,7 +175,7 @@ export class Sim {
     const r = (x) => Math.round(x * 1000) / 1000, S = {};
     for (const k in this.S) S[k] = r(this.S[k]);
     const P = [];
-    this.props.forEach((p, i) => { if (!p.body.isSleeping() || this.tick % 60 < 3) P.push([i, ...p.pos.map(r), ...p.rot.map(r), ...v3(p.body.linvel()).map(r), ...v3(p.body.angvel()).map(r)]); });
+    this.props.forEach((p, i) => { const z = p.body.isSleeping(); p.awake = z ? (p.awake ?? 0) - 1 : 40; if (p.awake > 0 || (this.tick + i * 7) % 60 < 6) P.push([i, ...p.pos.map(r), ...p.rot.map(r), ...v3(p.body.linvel()).map(r), ...v3(p.body.angvel()).map(r), z ? 1 : 0]); });
     return { S, P };
   }
   applySnapshot(s) {
@@ -189,11 +189,12 @@ export class Sim {
       const tp = a.slice(1, 4), tq = a.slice(4, 8), tv = a.slice(8, 11), tw = a.slice(11, 14), e = sub(tp, pr.pos), d = len(e);
       if (d > 1.6) { pr.body.setTranslation(xyz(tp), true); pr.body.setRotation(qobj(tq), true); pr.body.setLinvel(xyz(tv), true); pr.body.setAngvel(xyz(tw), true); continue; }
       const mine = this.players.some((p) => p.local && (p.held === pr.name || len(sub(p.pos, pr.pos)) < pr.radius + 0.7));
-      const g = mine ? 0.12 : 0.35;
+      const g = a[14] ? 0.5 : mine ? 0.12 : 0.35; // once the host's copy has come to rest, settle onto it
       pr.body.setTranslation(xyz(add(pr.pos, mul(e, g))), true);
       const q = pr.rot, s1 = q[0] * tq[0] + q[1] * tq[1] + q[2] * tq[2] + q[3] * tq[3] < 0 ? -1 : 1, nq = q.map((x, i) => x + (tq[i] * s1 - x) * g), l = Math.hypot(...nq);
       pr.body.setRotation(qobj(nq.map((x) => x / l)), true);
       const lv = v3(pr.body.linvel()), av = v3(pr.body.angvel());
+      if (a[14] && d < 0.004) { pr.body.setLinvel({ x: 0, y: 0, z: 0 }, true); pr.body.setAngvel({ x: 0, y: 0, z: 0 }, true); continue; }
       pr.body.setLinvel(xyz(lv.map((x, i) => x + (tv[i] - x) * g * 1.5)), true); pr.body.setAngvel(xyz(av.map((x, i) => x + (tw[i] - x) * g * 1.5)), true);
     }
   }

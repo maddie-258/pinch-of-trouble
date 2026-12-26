@@ -5,8 +5,8 @@ export class Grains {
   constructor(scene, env, sim) {
     this.sim = sim; this.i = [0, 0]; this.acc = [0, 0];
     const mk = (geo, mat) => { const m = new THREE.InstancedMesh(geo, mat, N); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.castShadow = false; m.receiveShadow = true; O.scale.setScalar(0); O.updateMatrix(); for (let i = 0; i < N; i++) m.setMatrixAt(i, O.matrix); scene.add(m); return m; };
-    this.mesh = [mk(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: .25, envMap: env, envMapIntensity: 1.5, emissive: '#b9b4a8', emissiveIntensity: .25 })), mk(new THREE.IcosahedronGeometry(.6, 0), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .8, envMap: env }))];
-    const c = new THREE.Color(); for (let i = 0; i < N; i++) this.mesh[1].setColorAt(i, c.setHSL(.06 + Math.random() * .04, .3, .03 + Math.random() ** 3 * .3));
+    this.mesh = [mk(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshPhysicalMaterial({ color: '#eaf7ff', roughness: .25, envMap: env, envMapIntensity: 1.5, emissive: '#9db8c6', emissiveIntensity: .25 })), mk(new THREE.IcosahedronGeometry(.6, 0), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .8, envMap: env }))];
+    const c = new THREE.Color(); for (let i = 0; i < N; i++) this.mesh[1].setColorAt(i, c.setHSL(.055 + Math.random() * .03, .24, .05 + Math.random() ** 2 * .3));
     this.p = [0, 1].map(() => Array.from({ length: N }, () => ({ life: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: 0, s: 0, rest: false, b: 0 })));
     // Soft dust that makes the jet readable from afar
     const t = document.createElement('canvas'); t.width = t.height = 64; const g = t.getContext('2d'), d = g.createRadialGradient(32, 32, 0, 32, 32, 32); d.addColorStop(0, 'rgba(255,255,255,.55)'); d.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = d; g.fillRect(0, 0, 64, 64);
@@ -19,9 +19,9 @@ export class Grains {
     const R = this.sim.R, F = R.QueryFilterFlags.EXCLUDE_SENSORS, own = new Set(this.sim.players.map((p) => p.collider.handle));
     this.sim.players.forEach((p, k) => {
       if (p.spraying && p.dead <= 0) {
-        this.acc[k] += dt * 190; const n = p.nozzle, a = p.aim;
+        this.acc[k] += dt * 190; const n = p.tipPos || p.nozzle, a = p.aim;
         while (this.acc[k] > 1) { this.acc[k]--; const s = 13 + Math.random() * 4, j = () => (Math.random() - .5) * 2.7; this.spawn(k, [n[0] + a[0] * .1, n[1] + a[1] * .1, n[2] + a[2] * .1], [a[0] * s + j(), a[1] * s + j() + 1, a[2] * s + j()]); }
-        if (Math.random() < dt * 34) this.puff([n[0] + a[0] * .3, n[1] + a[1] * .3, n[2] + a[2] * .3], [a[0] * 7, a[1] * 7, a[2] * 7], 1.1, .5, k ? '#5b4a40' : '#ffffff', k ? .3 : .26);
+        if (Math.random() < dt * 34) this.puff([n[0] + a[0] * .3, n[1] + a[1] * .3, n[2] + a[2] * .3], [a[0] * 7, a[1] * 7, a[2] * 7], 1.1, .5, k ? '#7a6456' : '#ffffff', k ? .3 : .26);
       }
       const m = this.mesh[k]; let dirty = false;
       for (let i = 0; i < N; i++) {

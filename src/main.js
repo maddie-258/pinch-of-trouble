@@ -34,11 +34,11 @@ document.addEventListener('click', (e) => { if (e.target.closest('button')) { so
 function titleButtons() { const s = loadSave(), c = ses.get('host'); $('bContinue').hidden = !s; $('bReopen').hidden = !(s && c); if (c) $('bReopen').textContent = `Reopen game ${c}`; $('deviceNote').hidden = !matchMedia('(pointer: coarse) and (hover: none)').matches; }
 
 function drawShelf() {
-  const found = mem.get('arts', []), all = kitchen.artifacts; $('shelfCount').textContent = `${found.length} of ${all.length} found in the kitchen. Each one unlocks a new glaze for your shaker.`;
+  const found = mem.get('arts', []), all = kitchen.artifacts; $('shelfCount').textContent = `${found.length} of ${all.length} found in the kitchen. Each one unlocks a new cap for your shaker.`;
   $('shelfList').replaceChildren(...all.map((a) => {
     const has = found.includes(a.id), li = document.createElement('li'), d = document.createElement('div'), b = document.createElement('b'), s = document.createElement('small'); li.className = has ? '' : 'no';
     b.textContent = has ? a.name : 'Still out there'; s.textContent = has ? a.note : 'Look somewhere high in the kitchen.'; d.append(b, s); li.append(d);
-    if (has) { const w = document.createElement('button'); w.textContent = finish === a.id ? 'Wearing' : 'Wear glaze'; w.onclick = () => { finish = finish === a.id ? 'classic' : a.id; mem.set('finish', finish); applyFinish(); net?.send({ t: 'fin', f: finish }); drawShelf(); }; li.append(w); } return li;
+    if (has) { const w = document.createElement('button'); w.textContent = finish === a.id ? 'Wearing' : 'Wear cap'; w.onclick = () => { finish = finish === a.id ? 'classic' : a.id; mem.set('finish', finish); applyFinish(); net?.send({ t: 'fin', f: finish }); drawShelf(); }; li.append(w); } return li;
   }));
 }
 function applyFinish() { const me = game ? game.me : 0; view.shakers?.forEach((s, i) => s.setFinish(i === me ? finish : net ? friendFinish : finish)); }
@@ -190,7 +190,7 @@ function frame(hidden = false) {
   if (g === attract) { waveT -= dt; const i = emptyInput(); if (waveT < 0) { waveT = 4 + Math.random() * 4; attract.sim.players[Math.random() < .5 ? 0 : 1].in.emote = 1; } else attract.sim.players.forEach((p) => { p.in.emote = 0; }); attract.update(dt, attract.sim.players[0].in.emote ? { ...i, emote: 1 } : i); attract.takeEvents(); attract.sim.players.forEach((p) => { p.checkpoint = 0; }); }
   else { const paused = g.solo && screen !== 'play' && screen !== 'end'; if (!paused) { g.update(dt, input()); emote = 0; } if (!hidden) effects(g.takeEvents()); else if (g.events.length > 200) g.events.splice(0, 100); }
   if (hidden) return;
-  view.update(dt, g, clamp(g.acc / T.dt)); if (g === attract) titleCam(view.time); else { view.follow(dt, view.drawn[g.active], yaw, pitch); hud(dt); if (screen === 'play') sound.loops(g.sim, g.player.pos); }
+  view.update(dt, g, clamp(g.acc / T.dt)); if (g === attract) titleCam(view.time); else { view.own = g.active; view.follow(dt, view.drawn[g.active], yaw, pitch); hud(dt); if (screen === 'play') sound.loops(g.sim, g.player.pos); }
   if (!noDraw) view.render(); if (screen === 'play') view.adapt(dt);
 }
 const loop = () => { requestAnimationFrame(loop); if (!document.hidden) frame(); };
