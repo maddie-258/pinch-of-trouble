@@ -1,0 +1,207 @@
+import RAPIER from '@dimforge/rapier3d-compat';
+import { View } from './view/view.js';
+import { loadScene } from './view/assets.js';
+import { Sound } from './audio/audio.js';
+import { Game, loadSave, clearSave } from './game.js';
+import { Net, cleanCode, validCode } from './net/net.js';
+import { Voice } from './net/voice.js';
+import { emptyInput } from './sim/player.js';
+import { T } from './sim/tuning.js';
+import { clamp } from './sim/vec.js';
+import kitchen from './levels/house/kitchen.js';
+import { kitchenView } from './levels/house/kitchen.view.js';
+import geo from './levels/house/kitchen.geo.json';
+import manifest from './levels/house/kitchen.manifest.json';
+
+const $ = (id) => document.getElementById(id), NAME = ['Salt', 'Pepper'];
+const mem = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('pot.' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('pot.' + k, JSON.stringify(v)); } catch {} } };
+const ses = { get: (k) => { try { return sessionStorage.getItem('pot.' + k); } catch { return null; } }, set: (k, v) => { try { v === null ? sessionStorage.removeItem('pot.' + k) : sessionStorage.setItem('pot.' + k, v); } catch {} } };
+const view = new View($('view')), sound = new Sound();
+const cfg = mem.get('cfg', { sens: 1, inv: false, quality: 'medium', voice: 1 });
+let game = null, net = null, voice = null, screen = 'boot', back = 'title', hostChar = 0, attract = null, finish = mem.get('finish', 'classic'), friendFinish = 'classic';
+const noDraw = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).has('nodraw'); // automated tests only
+const keys = new Set(); let mouseSpray = false, yaw = Math.PI / 2, pitch = -0.2, emote = 0, locked = false;
+
+// ---- screens --------------------------------------------------------------
+function show(s) {
+  if (['how', 'settings', 'shelf'].includes(s) && !['how', 'settings', 'shelf'].includes(screen)) back = screen;
+  if (s === 'back') s = back; screen = s; document.body.dataset.screen = s;
+  if (s === 'shelf') drawShelf(); if (s === 'title') titleButtons();
+  if (s !== 'play') { if (document.pointerLockElement) document.exitPointerLock(); keys.clear(); mouseSpray = false; sound.quiet(); }
+}
+document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => show(b.dataset.go)));
+document.addEventListener('click', (e) => { if (e.target.closest('button')) { sound.unlock(); sound.play('click'); } }, true);
+function titleButtons() { const s = loadSave(), c = ses.get('host'); $('bContinue').hidden = !s; $('bReopen').hidden = !(s && c); if (c) $('bReopen').textContent = `Reopen game ${c}`; $('deviceNote').hidden = !matchMedia('(pointer: coarse) and (hover: none)').matches; }
+
+function drawShelf() {
+  const found = mem.get('arts', []), all = kitchen.artifacts; $('shelfCount').textContent = `${found.length} of ${all.length} found in the kitchen. Each one unlocks a new glaze for your shaker.`;
+  $('shelfList').replaceChildren(...all.map((a) => {
+    const has = found.includes(a.id), li = document.createElement('li'), d = document.createElement('div'), b = document.createElement('b'), s = document.createElement('small'); li.className = has ? '' : 'no';
+    b.textContent = has ? a.name : 'Still out there'; s.textContent = has ? a.note : 'Look somewhere high in the kitchen.'; d.append(b, s); li.append(d);
+    if (has) { const w = document.createElement('button'); w.textContent = finish === a.id ? 'Wearing' : 'Wear glaze'; w.onclick = () => { finish = finish === a.id ? 'classic' : a.id; mem.set('finish', finish); applyFinish(); net?.send({ t: 'fin', f: finish }); drawShelf(); }; li.append(w); } return li;
+  }));
+}
+function applyFinish() { const me = game ? game.me : 0; view.shakers?.forEach((s, i) => s.setFinish(i === me ? finish : net ? friendFinish : finish)); }
+
+// ---- settings: all of these stay on this computer ---------------------------
+function drawMusic() { const on = sound.musicOn; $('music').setAttribute('aria-pressed', on); $('musicText').textContent = $('sMusicOn').textContent = on ? 'Music on' : 'Music off'; }
+const toggleMusic = () => { sound.unlock(); sound.toggleMusic(); drawMusic(); };
+$('music').onclick = $('sMusicOn').onclick = toggleMusic; $('sMusic').value = sound.musicVol; $('sFx').value = sound.fxVol; $('sVoice').value = cfg.voice; $('sSens').value = cfg.sens; $('sQual').value = cfg.quality; $('sInv').checked = cfg.inv; drawMusic();
+$('sMusic').oninput = (e) => { sound.setVolume('music', +e.target.value); if (!sound.musicOn && +e.target.value > 0) { sound.setMusic(true); drawMusic(); } }; $('sFx').oninput = (e) => sound.setVolume('fx', +e.target.value);
+const saveCfg = () => mem.set('cfg', cfg); $('sVoice').oninput = (e) => { cfg.voice = +e.target.value; if (voice) voice.el.volume = cfg.voice; saveCfg(); }; $('sSens').oninput = (e) => { cfg.sens = +e.target.value; saveCfg(); }; $('sInv').onchange = (e) => { cfg.inv = e.target.checked; saveCfg(); }; $('sQual').onchange = (e) => { cfg.quality = e.target.value; view.auto = 1; view.setQuality(cfg.quality); saveCfg(); };
+
+// ---- friend: codes, lobby ----------------------------------------------------
+const WHY = { 'peer-unavailable': 'No game is open with that code. Check it with your friend, and make sure their page is still open.', full: 'That game already has two players.', version: 'One of you has an older copy of the game. Both refresh the page and try again.', timeout: 'Found your friend, but the two computers could not connect. A school or office network may be blocking it. Try a home network or phone hotspot.', closed: 'The connection closed before the game could start. Try once more.' };
+const why = (e) => WHY[e?.type] || 'Could not reach the matching service. Check your internet connection and try again.';
+function newNet() {
+  net?.close(); voice?.close(); net = new Net(); voice = new Voice(net); voice.el.volume = cfg.voice; voice.onUpdate = drawMic; friendFinish = 'classic';
+  const mine = net; net.on('msg', (m) => mine === net && onMsg(m)); net.on('up', () => mine === net && onUp()); net.on('down', () => mine === net && onDown()); net.on('bye', () => mine === net && friendLeft()); drawMic();
+}
+function closeNet() { voice?.close(); net?.close(); voice = net = null; ses.set('host', null); drawMic(); }
+$('bFriend').onclick = () => { $('friendMsg').textContent = ''; show('friend'); $('code').focus(); };
+$('code').oninput = (e) => { e.target.value = cleanCode(e.target.value); };
+$('joinForm').onsubmit = async (e) => {
+  e.preventDefault(); const code = cleanCode($('code').value);
+  if (!validCode(code)) { $('friendMsg').textContent = code.length < 6 ? 'Codes have 6 letters and numbers.' : 'That code has a character we never use. Look again: there is no O, 0, I, 1 or L.'; return; }
+  busy(true); $('friendMsg').textContent = 'Looking for your friend…'; newNet(); const n = net;
+  try { await n.join(code); if (n !== net) return; $('codeBox').hidden = true; $('lobbyTitle').textContent = 'You are in'; drawLobby(); if (!game) show('lobby'); }
+  catch (err) { if (n === net) { $('friendMsg').textContent = why(err); closeNet(); } } finally { busy(false); }
+};
+const busy = (b) => { $('bJoin').disabled = $('bGetCode').disabled = b; };
+async function openGame(code) {
+  busy(true); $('friendMsg').textContent = 'Getting a code…'; show('friend'); newNet(); const n = net; n.reclaim = !!code;
+  try { const c = await n.host(code || undefined); if (n !== net) return; ses.set('host', c); $('myCode').textContent = c; $('codeBox').hidden = false; $('lobbyTitle').textContent = 'Waiting for your friend'; $('friendMsg').textContent = ''; drawLobby(); show('lobby'); }
+  catch (err) { if (n === net) { $('friendMsg').textContent = why(err); closeNet(); } } finally { busy(false); }
+}
+$('bGetCode').onclick = () => openGame(); $('bReopen').onclick = () => openGame(ses.get('host'));
+$('bCopy').onclick = async () => { try { await navigator.clipboard.writeText($('myCode').textContent); $('bCopy').textContent = 'Copied'; } catch { getSelection().selectAllChildren($('myCode')); $('bCopy').textContent = 'Press Ctrl C'; } setTimeout(() => { $('bCopy').textContent = 'Copy'; }, 1800); };
+$('bLeaveLobby').onclick = () => { closeNet(); show('title'); };
+function drawLobby() {
+  if (!net) return; const me = net.isHost ? hostChar : 1 - hostChar; [0, 1].forEach((i) => { const b = $('pick' + i); b.classList.toggle('on', i === me); b.setAttribute('aria-pressed', i === me); });
+  if (net.isHost) $('lobbyTitle').textContent = net.up ? 'Your friend is here' : 'Waiting for your friend';
+  $('bStart').hidden = !net.isHost; $('bStart').disabled = !net.up; $('bStartSaved').hidden = !(net.isHost && loadSave()); $('bStartSaved').disabled = !net.up;
+  $('lobbyMsg').textContent = net.isHost ? (net.up ? 'Either of you can swap shakers. Try the talk button up top.' : '') : 'Your friend starts the game. Either of you can swap shakers.';
+}
+[0, 1].forEach((i) => { $('pick' + i).onclick = () => { if (!net) return; const h = net.isHost ? i : 1 - i; if (net.isHost) { hostChar = h; net.send({ t: 'lobby', h }); drawLobby(); } else net.send({ t: 'want', h }); }; });
+$('bStart').onclick = () => hostStart(null); $('bStartSaved').onclick = () => hostStart(loadSave());
+function hostStart(state) { if (!net?.up) return; if (!state) clearSave(); begin({ me: hostChar, resume: state }); game.running = false; net.send({ t: 'start', me: 1 - hostChar, state: game.state() }); }
+function onUp() {
+  net.send({ t: 'fin', f: finish }); drawMic();
+  if (net.isHost) { net.send({ t: 'lobby', h: hostChar }); if (game && !game.solo) { game.buf.length = 0; game.clock = null; net.send({ t: 'start', me: 1 - game.me, state: game.state(), done: !!game.sim.S.done }); } }
+  drawLobby();
+}
+function onDown() { drawMic(); if (game && !game.solo && screen !== 'end') { game.running = false; $('lostCode').textContent = net.code; show('lost'); } else drawLobby(); }
+function friendLeft() { if (game && !game.solo && screen !== 'end') { toast('Your friend left the game', 'The code still works if they want to come back.'); } }
+function onMsg(m) {
+  if (m.t === 'lobby' && !net.isHost) { hostChar = m.h ? 1 : 0; drawLobby(); }
+  else if (m.t === 'want' && net.isHost && !game) { hostChar = m.h ? 1 : 0; net.send({ t: 'lobby', h: hostChar }); drawLobby(); }
+  else if (m.t === 'start' && !net.isHost) { begin({ me: m.me ? 1 : 0, resume: m.state }); net.send({ t: 'ready' }); }
+  else if (m.t === 'ready' && net.isHost && game) { net.send({ t: 'go' }); go(); }
+  else if (m.t === 'go' && !net.isHost) go();
+  else if (m.t === 'fin') { friendFinish = String(m.f); applyFinish(); }
+  else if (m.t === 'again' && net.isHost) hostStart(null);
+}
+const go = () => { if (game) { game.running = true; if (screen !== 'play' && screen !== 'pause') show('play'); } };
+
+// ---- voice button --------------------------------------------------------------
+const micB = $('mic'); let toastT = 0;
+micB.addEventListener('pointerdown', (e) => { if (!voice || e.button) return; e.preventDefault(); micB.setPointerCapture(e.pointerId); voice.gesture.press(performance.now()); });
+for (const ev of ['pointerup', 'pointercancel']) micB.addEventListener(ev, () => voice?.gesture.release());
+micB.addEventListener('contextmenu', (e) => e.preventDefault());
+micB.addEventListener('keydown', (e) => { if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) { e.preventDefault(); voice?.gesture.press(performance.now()); } }); micB.addEventListener('keyup', (e) => { if (e.code === 'Space' || e.code === 'Enter') voice?.gesture.release(); });
+let lastErr = '';
+function drawMic() {
+  micB.hidden = !net?.up; const v = voice; $('friendTalking').hidden = !v?.friendLive; $('friendTalking').textContent = 'Your friend is talking'; sound.setDuck(!!(v?.live || v?.friendLive)); if (!v) return;
+  micB.classList.toggle('live', v.live); micB.classList.toggle('latched', v.latched); micB.setAttribute('aria-pressed', v.live);
+  $('micText').textContent = v.latched && v.live ? 'Mic on, double-click to stop' : v.live ? 'Talking' : v.gesture.live ? 'Waiting for microphone' : 'Hold to talk';
+  if (v.error && v.error !== lastErr) toast('Voice chat is off', v.error); lastErr = v.error;
+}
+
+// ---- playing --------------------------------------------------------------------
+function begin({ me, resume = null }) {
+  attract?.end(); attract = null; game?.end(); if (net) game = new Game({ R: RAPIER, level: kitchen, geo, net, me, resume }); else game = new Game({ R: RAPIER, level: kitchen, geo, net: null, me, resume });
+  view.attach(game.sim, kitchenView); applyFinish(); const c = kitchen.checkpoints[game.sim.players[game.active].checkpoint]; yaw = c.yaw || 0; pitch = -0.22; game.running = true; hintT = 0; hintId = '';
+}
+$('bSolo').onclick = () => { closeNet(); clearSave(); begin({ me: 0 }); play(); intro(); };
+$('bContinue').onclick = () => { closeNet(); begin({ me: 0, resume: loadSave() }); play(); };
+const lock = () => { const p = $('view').requestPointerLock?.(); p?.catch?.(() => {}); };
+function play() { show('play'); lock(); }
+const intro = () => toast('The electric grinders arrive today', 'Which makes you two yesterday’s news. Time to go.');
+function quit() { game?.end(); game = null; closeNet(); startAttract(); show('title'); }
+$('bResume').onclick = play; $('bQuit').onclick = $('bLostQuit').onclick = $('bEndQuit').onclick = quit; $('bEndShelf').onclick = () => show('shelf');
+$('bUnstick').onclick = () => { const p = game?.player; if (p?.alive) { p.invuln = 0; p.die('stuck'); } play(); };
+$('bAgain').onclick = () => { if (net) { net.isHost ? hostStart(null) : net.send({ t: 'again' }); } else { begin({ me: game.me }); play(); } };
+$('view').addEventListener('mousedown', (e) => { if (screen !== 'play') return; sound.unlock(); if (!locked) return lock(); if (e.button === 0) mouseSpray = true; }); addEventListener('mouseup', (e) => { if (e.button === 0) mouseSpray = false; });
+document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === $('view'); document.body.classList.toggle('free', !locked); if (!locked && screen === 'play' && document.hasFocus()) pauseMenu(); });
+function pauseMenu() { $('pauseNote').textContent = net ? 'Your friend is still playing, so the kitchen keeps moving.' : ''; show('pause'); }
+addEventListener('mousemove', (e) => { if (!locked || screen !== 'play') return; const k = .0023 * cfg.sens, mx = clamp(e.movementX, -200, 200), my = clamp(e.movementY, -200, 200); yaw -= mx * k; pitch = clamp(pitch - my * k * (cfg.inv ? -1 : 1), -1.25, .95); });
+const typing = (e) => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'range';
+addEventListener('keydown', (e) => {
+  if (typing(e)) return; sound.unlock();
+  if (e.code === 'KeyM' && !e.repeat) toggleMusic(); if (e.code === 'KeyV' && !e.repeat && net?.up) voice.gesture.press(performance.now());
+  if (screen === 'play') { if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); if (!e.repeat) { if (e.code === 'Tab') game?.swap(); if (e.code === 'KeyF') emote = 1; if (e.code === 'Escape') pauseMenu(); } keys.add(e.code); }
+  else if (screen === 'pause' && e.code === 'Escape' && !e.repeat) play();
+});
+addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyV') voice?.gesture.release(); });
+addEventListener('blur', () => { keys.clear(); mouseSpray = false; voice?.gesture.blur(); });
+
+function input() {
+  const i = emptyInput(); if (screen !== 'play') { i.aim = game.player.in.aim; return i; } const k = (...c) => c.some((x) => keys.has(x)) ? 1 : 0;
+  const f = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown'), r = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), s = Math.sin(yaw), c = Math.cos(yaw);
+  i.mx = s * f - c * r; i.mz = c * f + s * r; i.jump = !!k('Space'); i.dash = !!k('KeyQ'); i.spray = mouseSpray || !!k('ShiftLeft', 'ShiftRight'); i.grab = !!k('KeyE'); i.emote = emote;
+  const p = clamp(pitch + .24, -1.2, 1.3); i.aim = [s * Math.cos(p), Math.sin(p), c * Math.cos(p)]; return i;
+}
+
+// ---- heads-up display --------------------------------------------------------------
+function toast(title, text = '') { const t = $('toast'); t.replaceChildren(Object.assign(document.createElement('b'), { textContent: title }), Object.assign(document.createElement('span'), { textContent: text })); t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 5200); }
+let hintT = 0, hintId = '';
+function hud(dt) {
+  const sim = game.sim, me = game.player, S = sim.S; hintT -= dt;
+  if (hintT <= 0) { hintT = .25; const h = kitchen.hints.find((x) => sim.inBox(me.feet, x.box) && !(x.until && S[x.until] >= 1)); if (h) $('hint').textContent = h.text; hintId = h?.id || ''; $('hint').classList.toggle('on', !!h); }
+  $('who').textContent = NAME[game.active]; $('hearts').textContent = '♥'.repeat(Math.max(0, me.hearts)); $('arts').textContent = `${sim.artifacts.filter((a) => S['art_' + a.id]).length} of ${sim.artifacts.length} artifacts`;
+  const d = view.drawn[1 - game.active], q = view.project([d[0], d[1] + 1.05, d[2]]), tag = $('friendTag'), dist = Math.hypot(...d.map((x, i) => x - view.drawn[game.active][i])); tag.classList.toggle('off', q.off); tag.style.opacity = q.off || dist > 5 ? 1 : 0;
+  tag.style.transform = `translate(${q.x}px,${q.y}px) translate(-50%,-100%)`; tag.firstChild.textContent = NAME[1 - game.active]; tag.lastChild.style.transform = `rotate(${q.a}rad)`;
+}
+function effects(list) {
+  const sim = game.sim, me = game.player.pos;
+  for (const e of list) {
+    const pos = Array.isArray(e.pos) ? e.pos : null, d = pos ? Math.hypot(...pos.map((x, i) => x - me[i])) : 0; sound.play(e.type, Math.max(0, 1 - d / 22), e); const sh = view.shakers[e.p];
+    if (e.type === 'land') { sh.bump(-Math.min(5, e.v * .32)); if (e.v > 7) for (let i = 0; i < 6; i++) view.grains.puff([pos[0], pos[1] + .1, pos[2]], [Math.sin(i) * 2.5, .5, Math.cos(i) * 2.5], .7, .45, '#efe9dc', .22); }
+    if (e.type === 'jump') sh.bump(2.6); if (e.type === 'dash') sh.bump(-1.5);
+    if (e.type === 'die' && pos) { view.grains.burst(pos, e.p, 160, 6); for (let i = 0; i < 9; i++) view.grains.puff(pos, [Math.sin(i * .7) * 4, 2, Math.cos(i * .7) * 4], 1.3, .7, e.p ? '#6b5648' : '#ffffff', .4); if (!e.far) view.shake = .8; }
+    if (e.type === 'hurt') { if (!e.far) view.shake = .7; for (let i = 0; i < 6; i++) view.grains.puff(pos, [Math.sin(i) * 2, 3, Math.cos(i) * 2], 1, .7, '#ffd9c2', .35); }
+    if (e.type === 'respawn') for (let i = 0; i < 8; i++) view.grains.puff(pos, [Math.sin(i * .8) * 3, 1, Math.cos(i * .8) * 3], .9, .5, '#fff6e2', .4);
+    if (e.type === 'sneeze') { view.grains.burst(pos, 1, 90, 5); for (let i = 0; i < 8; i++) view.grains.puff(pos, [-6 - Math.random() * 4, Math.random() * 2, (Math.random() - .5) * 5], 1.6, .8, '#dfeef4', .4); }
+    if (e.type === 'icebreak') { view.shake = .8; view.grains.burst(pos, 0, 420, 8); toast('Ice, broken'); }
+    if (e.type === 'artifact') { const a = sim.artifacts.find((x) => x.id === e.id); if (a) toast(a.name, a.note); const have = new Set(mem.get('arts', [])); have.add(e.id); mem.set('arts', [...have]); }
+    if (e.type === 'win') view.shake = .4;
+    if (e.type === 'levelDone') setTimeout(ending, 1600);
+  }
+}
+function ending() { if (!game) return; const S = game.sim.S, n = game.sim.artifacts.filter((a) => S['art_' + a.id]).length, s = Math.round(game.time); clearSave(); $('endStats').textContent = `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s, with ${n} of ${game.sim.artifacts.length} artifacts.`; $('bAgain').hidden = false; show('end'); }
+
+// ---- the title screen is the real kitchen, with both shakers idling on their tray --------
+function startAttract() { attract?.end?.(); attract = new Game({ R: RAPIER, level: kitchen, geo, net: null, me: 0 }); attract.running = true; attract.sim.players[0].teleport([-15.35, 9.6, -16.0], .55); attract.sim.players[1].teleport([-14.2, 9.6, -16.3], .1); view.attach(attract.sim, kitchenView); applyFinish(); }
+function titleCam(t) { const a = Math.sin(t * .12) * .1; view.camAt.set(-15.9, 9.75, -16.6); view.camera.position.set(-15.9 + Math.sin(.42 + a) * 4.6, 10.25, -16.6 + Math.cos(.42 + a) * 4.6); view.camera.lookAt(view.camAt); if (view.dof) view.dof.cocMaterial.focusDistance = 4.4; }
+
+let last = performance.now(), waveT = 3;
+function frame(hidden = false) {
+  const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now; const g = game || attract; if (!g) return;
+  if (g === attract) { waveT -= dt; const i = emptyInput(); if (waveT < 0) { waveT = 4 + Math.random() * 4; attract.sim.players[Math.random() < .5 ? 0 : 1].in.emote = 1; } else attract.sim.players.forEach((p) => { p.in.emote = 0; }); attract.update(dt, attract.sim.players[0].in.emote ? { ...i, emote: 1 } : i); attract.takeEvents(); attract.sim.players.forEach((p) => { p.checkpoint = 0; }); }
+  else { const paused = g.solo && screen !== 'play' && screen !== 'end'; if (!paused) { g.update(dt, input()); emote = 0; } if (!hidden) effects(g.takeEvents()); else if (g.events.length > 200) g.events.splice(0, 100); }
+  if (hidden) return;
+  view.update(dt, g, clamp(g.acc / T.dt)); if (g === attract) titleCam(view.time); else { view.follow(dt, view.drawn[g.active], yaw, pitch); hud(dt); if (screen === 'play') sound.loops(g.sim, g.player.pos); }
+  if (!noDraw) view.render(); if (screen === 'play') view.adapt(dt);
+}
+const loop = () => { requestAnimationFrame(loop); if (!document.hidden) frame(); };
+// A hidden tab stops drawing, but the friend still needs our half of the world
+new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)']))).onmessage = () => { if (document.hidden && game && !game.solo) frame(true); };
+
+(async () => {
+  try {
+    view.quality = cfg.quality; await RAPIER.init(); await document.fonts.load('700 20px "Figtree Variable"').catch(() => {});
+    const room = await loadScene('kitchen', manifest, view.renderer, (k, got, all) => { $('bootBar').style.width = k * 100 + '%'; $('bootText').textContent = k < 1 ? `Laying the counter, ${(got / 1e6).toFixed(1)} of ${(all / 1e6).toFixed(1)} MB` : 'Polishing the marble…'; });
+    view.setRoom(room); startAttract(); show('title'); loop();
+  } catch (e) { console.error(e); $('bootText').textContent = /webgl/i.test(e.message) ? 'This browser cannot draw 3D. Turn on hardware acceleration in its settings, or try Chrome, Edge or Firefox.' : 'The kitchen did not load. Check your connection and refresh the page.'; }
+})();
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__pot = { get game() { return game; }, get net() { return net; }, get voice() { return voice; }, view, sound, cam: (y, p) => { yaw = y; pitch = p; }, keys, setLocked: (v) => { locked = v; document.body.classList.toggle('free', !v); } };
