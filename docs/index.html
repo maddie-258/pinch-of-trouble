@@ -6,8 +6,8 @@
 <title>A Pinch of Trouble</title>
 <meta name="description" content="A two-player co-op adventure. You are the salt. Your friend is the pepper. Escape the house together.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M10 11h12l4 19H6z' fill='%23a9dcff'/%3E%3Cpath d='M10.500 16h11l2 11h-15z' fill='%238a6b57'/%3E%3Cpath d='M9 11V7c0-7 14-7 14 0v4z' fill='%23b9bdcc'/%3E%3Ccircle cx='13' cy='20' r='1.600'/%3E%3Ccircle cx='19' cy='20' r='1.600'/%3E%3C/svg%3E">
-  <script type="module" crossorigin src="./assets/index-CjpIZQo5.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BwzyPJD9.css">
+  <script type="module" crossorigin src="./assets/index-DQ0goLwN.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CDuA-kek.css">
 </head>
 <body data-screen="boot">
 <canvas id="view" aria-label="Game view"></canvas>
@@ -22,6 +22,7 @@
   <button id="bContinue" class="big" hidden>Continue solo game</button>
   <button id="bReopen" class="big" hidden></button>
   <nav><button id="bShelf" class="link" data-go="shelf">Artifact shelf</button><button id="bSettings" class="link" data-go="settings">Settings</button><button id="bHow" class="link" data-go="how">How to play</button></nav>
+  <p id="titleMsg" class="note" role="status" hidden></p>
   <p id="deviceNote" class="note" hidden>This game needs a keyboard and a mouse or trackpad, so open it on a computer.</p>
 </div></main>
 
@@ -63,12 +64,14 @@
   <nav><button class="link" data-go="back">Back</button></nav></div></main>
 
 <main id="pause" class="screen"><div class="sheet"><h2>Paused</h2><p id="pauseNote" class="note"></p>
-  <button id="bResume" class="big hot">Back to the kitchen</button><button id="bUnstick" class="big">I'm stuck, back to checkpoint</button>
+  <button id="bResume" class="big hot">Back to the game</button><button id="bUnstick" class="big">I'm stuck, back to checkpoint</button>
   <nav><button class="link" data-go="settings">Settings</button><button class="link" data-go="how">How to play</button><button class="link" data-go="shelf">Artifact shelf</button><button class="link" id="bQuit">Leave game</button></nav></div></main>
 
 <main id="lost" class="screen"><div class="sheet"><h2>Your friend dropped out</h2><p>The game is paused and will carry on by itself when they are back.</p><p>If they closed the page, they can enter the same code again:</p><div class="row"><output id="lostCode"></output></div><nav><button class="link" id="bLostQuit">Leave game</button></nav></div></main>
 
-<main id="end" class="screen"><div class="sheet"><h1 id="endTitle">Out of the kitchen</h1><p id="endStats" class="lead"></p><p>The dining room is being laid next.</p><button id="bAgain" class="big hot">Play the kitchen again</button><button id="bEndShelf" class="big">Artifact shelf</button><nav><button class="link" id="bEndQuit">Main menu</button></nav></div></main>
+<main id="next" class="screen"><div class="sheet"><h1 id="nextTitle"></h1><p id="nextStats" class="lead"></p><p id="nextText" role="status"></p><div class="bar"><i id="nextBar"></i></div></div></main>
+
+<main id="end" class="screen"><div class="sheet"><h1 id="endTitle">Out of the kitchen</h1><p id="endStats" class="lead"></p><p id="endNext"></p><button id="bAgain" class="big hot">Play again</button><button id="bEndShelf" class="big">Artifact shelf</button><nav><button class="link" id="bEndQuit">Main menu</button></nav></div></main>
 
 <div id="hud">
   <p id="goal" role="status"></p><p id="hint" role="status"></p><div id="mark"><i id="markArrow"></i><span id="markKeys"></span></div><div id="back">Back to your last checkpoint<span><i id="backBar"></i></span></div><div id="toast" role="status"></div><div id="friendTag"><b></b><span></span></div><p id="bubble" role="status"></p><div id="aim"></div>

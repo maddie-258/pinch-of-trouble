@@ -1,21 +1,14 @@
 // The kitchen's living parts: water, ice, glowing hob, scale screen, touch pads, steam.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { pads } from '../../view/pads.js';
 import { BUTTONS, HOOD_PADS, TARGET, C } from './kitchen.js';
 
 export function kitchenView(view, sim) {
   const { scene, env, nodes } = view, up = [], phys = (o) => new THREE.MeshPhysicalMaterial({ envMap: env, ...o });
   const S = sim.S, add = (m) => { scene.add(m); return m; };
 
-  // Touch pads: brass ring, ceramic button, ring of light
-  const ringG = new THREE.TorusGeometry(.62, .055, 14, 56).rotateX(Math.PI / 2), topG = new THREE.CylinderGeometry(.55, .57, .13, 48), ledG = new THREE.TorusGeometry(.44, .028, 8, 48).rotateX(Math.PI / 2);
-  const brass = phys({ color: '#c99a55', metalness: 1, roughness: .22 }), cer = phys({ color: '#f4f0e8', roughness: .2, clearcoat: 1 });
-  const pad = (pos, key) => {
-    const g = new THREE.Group(); g.position.set(...pos); const r = new THREE.Mesh(ringG, brass); r.position.y = .03; const t = new THREE.Group(), c = new THREE.Mesh(topG, cer), lm = new THREE.MeshStandardMaterial({ color: '#000', emissive: '#ffb45e', emissiveIntensity: 4 }), l = new THREE.Mesh(ledG, lm); l.position.y = .066; t.add(c, l); g.add(r, t); [r, c].forEach((m) => { m.castShadow = m.receiveShadow = true; }); add(g);
-    const cold = new THREE.Color('#ffb45e'), hot = new THREE.Color('#8dffcf'); let y = .085;
-    up.push((dt, time) => { const on = S[key]; y += ((on ? .012 : .085) - y) * Math.min(1, dt * 18); t.position.y = y; lm.emissive.copy(on ? hot : cold); lm.emissiveIntensity = on ? 7 : 2.4 + Math.sin(time * 3) * 1.4; });
-    return g;
-  };
+  const pad = pads({ env, add, up, S });
   for (const k in BUTTONS) pad(BUTTONS[k].pos, 'b_' + k);
   const hp = HOOD_PADS.map((o, i) => [pad([0, 0, 0], 'pad' + i), o]);
   up.push(() => { const h = sim.movers.hood.pos; hp.forEach(([g, o]) => { g.position.set(h[0] + o[0], h[1] + o[1], h[2] + o[2]); g.visible = !S.hoodDone; }); });

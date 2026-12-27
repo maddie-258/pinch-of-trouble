@@ -19,7 +19,7 @@ class BadNet {
 }
 async function pair() {
   await RAPIER.init(); const a = new BadNet(true), b = new BadNet(false); a.other = b; b.other = a;
-  const A = new Game({ R: RAPIER, level: kitchen, geo, net: a, me: 0 }), B = new Game({ R: RAPIER, level: kitchen, geo, net: b, me: 1 }); A.running = B.running = true;
+  const A = new Game({ R: RAPIER, room: { id: "kitchen", level: kitchen, geo }, quiet: true, net: a, me: 0 }), B = new Game({ R: RAPIER, room: { id: "kitchen", level: kitchen, geo }, quiet: true, net: b, me: 1 }); A.running = B.running = true;
   const inA = emptyInput(), inB = emptyInput();
   return { A, B, inA, inB, run(s, fn) { for (let i = 0; i < s * 60; i++) { clock += 1000 / 60; a.pump(); b.pump(); fn?.(i / 60); A.update(1 / 60, inA); B.update(1 / 60, inB); } } };
 }

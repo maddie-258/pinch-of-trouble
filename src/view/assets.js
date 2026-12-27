@@ -13,10 +13,14 @@ async function bytes(path, size, onBytes) {
   return new Blob(out);
 }
 
-export async function loadScene(name, manifest, renderer, onProgress) {
+/** Fetch a room's files. Costs no drawing time, so it can happen while you play. */
+export async function download(name, manifest, onProgress = () => {}) {
   let got = 0; const total = Object.values(manifest).reduce((a, b) => a + b, 0);
   const add = (n) => onProgress(Math.min(1, (got += n) / total), got, total);
-  const blobs = Object.fromEntries(await Promise.all(Object.keys(manifest).map(async (f) => [f, await bytes(`assets/${name}/${f}`, manifest[f], add)])));
+  return Object.fromEntries(await Promise.all(Object.keys(manifest).map(async (f) => [f, await bytes(`assets/${name}/${f}`, manifest[f], add)])));
+}
+/** Turn the files into a room that can be drawn. */
+export async function build(blobs, renderer) {
   const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await blobs['scene.glb'].arrayBuffer(), '');
   const lms = {};
   for (const f in blobs) if (f.startsWith('lm_')) {

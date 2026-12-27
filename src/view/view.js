@@ -21,11 +21,22 @@ export class View {
     this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(52, 1, .08, 220); this.camPos = new THREE.Vector3(); this.camAt = new THREE.Vector3(); this.dist = 5; this.shake = 0; this.time = 0; this.auto = 1; this.slow = 0; this.quality = 'medium'; this.nodes = {};
     addEventListener('resize', () => this.resize());
   }
-  /** Everything that survives between games: the room itself. */
-  setRoom({ gltf, lms, env, sky }) {
-    this.env = env; this.scene.background = sky; this.scene.backgroundBlurriness = .02; this.scene.backgroundIntensity = 1.9; this.room = gltf.scene; this.scene.add(gltf.scene);
+  /** Show a room. The one before it leaves the scene and hands back its graphics memory; it can be shown again later. */
+  setRoom(id, room) {
+    const { gltf, lms, env, sky } = room, old = this.roomNow; if (old === room) return; if (old) this.leave(old);
+    this.roomId = id; this.roomNow = room; this.env = env; this.scene.background = sky; this.scene.backgroundBlurriness = .02; this.scene.backgroundIntensity = 1.9; this.scene.add(gltf.scene);
+    if (!room.nodes) this.prepare(room); this.nodes = room.nodes;
+    if (!this.sun) this.setUp(env); else for (const s of this.shakers) s.root.traverse((o) => { if (o.material?.envMap) o.material.envMap = env; });
+  }
+  leave({ gltf, lms, env, sky }) {
+    this.levelGroup?.removeFromParent(); this.scene.remove(gltf.scene); const seen = new Set();
+    for (const root of [gltf.scene, this.levelGroup]) root?.traverse((o) => { if (!o.isMesh) return; seen.add(o.geometry); for (const m of [].concat(o.material)) { seen.add(m); for (const k in m) if (m[k]?.isTexture && m[k] !== env) seen.add(m[k]); } });
+    for (const x of [...seen, ...Object.values(lms), sky]) x.dispose();
+  }
+  prepare(room) {
+    const { gltf, lms, env } = room; room.nodes = {};
     const an = Math.min(8, this.renderer.capabilities.getMaxAnisotropy()), cache = new Map();
-    for (const o of [...gltf.scene.children]) this.nodes[o.name] = o;
+    for (const o of [...gltf.scene.children]) room.nodes[o.name] = o;
     gltf.scene.traverse((o) => {
       if (!o.isMesh) return; let top = o; while (top.parent !== gltf.scene && top.parent) top = top.parent;
       const st = top.name.match(/^static_(\w+)/); o.castShadow = o.receiveShadow = true;
@@ -40,6 +51,9 @@ export class View {
       o.material = m; if (/^glass/.test(m.name)) { o.castShadow = false; o.renderOrder = 5; }
       if (st) { o.matrixAutoUpdate = false; o.updateMatrix(); }
     });
+  }
+  /** Everything that stays the same in every room. */
+  setUp(env) {
     this.sun = new THREE.DirectionalLight('#ffe6c2', 6); this.sun.castShadow = true; const c = this.sun.shadow.camera; c.left = c.bottom = -15; c.right = c.top = 15; c.near = 1; c.far = 110; this.sun.shadow.bias = -.0006; this.sun.shadow.normalBias = .03; this.sun.shadow.radius = 3; this.scene.add(this.sun, this.sun.target);
     // Soft contact shadow under each shaker: also tells you where you will land
     const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'), d = g.createRadialGradient(64, 64, 4, 64, 64, 64); d.addColorStop(0, 'rgba(0,0,0,.75)'); d.addColorStop(.45, 'rgba(0,0,0,.42)'); d.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = d; g.fillRect(0, 0, 128, 128);

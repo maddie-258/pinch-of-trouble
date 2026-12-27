@@ -11,7 +11,7 @@ const geo = JSON.parse(readFileSync(new URL('../src/levels/house/kitchen.geo.jso
 test('riding the hood and the basket is steady at 60, 120 and 144 frames a second', async () => {
   await RAPIER.init();
   for (const fps of [60, 120, 144]) for (const ride of ['hood', 'basket']) {
-    const g = new Game({ R: RAPIER, level: kitchen, geo, net: null, me: 0 }), S = g.sim.S; g.running = true; for (const p of g.sim.pans) p.body.setTranslation({ x: 0, y: 24, z: 0 }, true); const [a, b] = g.sim.players;
+    const g = new Game({ R: RAPIER, room: { id: "kitchen", level: kitchen, geo }, quiet: true, net: null, me: 0 }), S = g.sim.S; g.running = true; for (const p of g.sim.pans) p.body.setTranslation({ x: 0, y: 24, z: 0 }, true); const [a, b] = g.sim.players;
     Object.assign(S, { bread: 1, breadDoor: 1, board: 1, boardOut: 1, iceGone: 1, ice: 0, hobOff: 1 }); if (ride === 'hood') { a.teleport([12.4, 17.6, -14.9]); b.teleport([18.6, 17.6, -19.1]); } else { a.teleport([21.5, 15.2, -16.5]); b.teleport([24.9, 15.3, -18.7]); } for (const q of [a, b]) q.pass = { side: 2, up: true, rowed: true, bad: 0, cl: 9, cr: 9, hot: [0, 0, 0, 0] };
     const m = g.sim.movers[ride], rel = [], at = (o, was) => { const k = g.acc / T.dt, n = o.pos; return n.map((x, i) => was.p[i] + (x - was.p[i]) * k); };
     for (let i = 0; i < fps * 4; i++) { g.update(1 / fps, emptyInput()); if (i > fps * 1.5) { const x = at(a, g.prev[0]), y = at(m, g.prevMovers[ride]); rel.push(x.map((v, k) => v - y[k])); } }

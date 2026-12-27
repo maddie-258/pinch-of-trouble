@@ -1,19 +1,14 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { View } from './view/view.js';
-import { loadScene } from './view/assets.js';
+import { download, build } from './view/assets.js';
 import { Sound } from './audio/audio.js';
-import { Game, loadSave, clearSave } from './game.js';
+import { Game, loadSave, putSave, clearSave } from './game.js';
 import { Net, cleanCode, validCode } from './net/net.js';
 import { Voice } from './net/voice.js';
 import { emptyInput } from './sim/player.js';
 import { T } from './sim/tuning.js';
 import { clamp } from './sim/vec.js';
-import kitchen from './levels/house/kitchen.js';
-import kitchenBot from './levels/house/kitchen.bot.js';
-import { Guide } from './levels/house/kitchen.guide.js';
-import { kitchenView } from './levels/house/kitchen.view.js';
-import geo from './levels/house/kitchen.geo.json';
-import manifest from './levels/house/kitchen.manifest.json';
+import { ROOMS, roomOf, after, fresh } from './levels/index.js';
 
 const $ = (id) => document.getElementById(id), NAME = ['Salt', 'Pepper'];
 const mem = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('pot.' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('pot.' + k, JSON.stringify(v)); } catch {} } };
@@ -28,18 +23,18 @@ const keys = new Set(); let mouseSpray = false, yaw = Math.PI / 2, pitch = -0.2,
 function show(s) {
   if (['how', 'settings', 'shelf'].includes(s) && !['how', 'settings', 'shelf'].includes(screen)) back = screen;
   if (s === 'back') s = back; screen = s; document.body.dataset.screen = s;
-  if (s === 'shelf') drawShelf(); if (s === 'title') titleButtons();
-  if (s !== 'play') { if (document.pointerLockElement) document.exitPointerLock(); keys.clear(); mouseSpray = false; sound.quiet(); }
+  if (s === 'shelf') drawShelf(); if (s === 'title') titleButtons(); else alertTitle('');
+  if (s !== 'play') { if (document.pointerLockElement && s !== 'next') document.exitPointerLock(); keys.clear(); mouseSpray = false; sound.quiet(); }
 }
 document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => show(b.dataset.go)));
 document.addEventListener('click', (e) => { if (e.target.closest('button')) { sound.unlock(); sound.play('click'); } }, true);
-function titleButtons() { const s = loadSave(), c = ses.get('host'); $('bContinue').hidden = !s; $('bReopen').hidden = !(s && c); if (c) $('bReopen').textContent = `Reopen game ${c}`; $('deviceNote').hidden = !matchMedia('(pointer: coarse) and (hover: none)').matches; }
+function titleButtons() { const s = saved(), c = ses.get('host'); $('bContinue').hidden = !s; if (s) $('bContinue').textContent = `Continue solo in ${roomOf(s.level).the}`; $('bReopen').hidden = !(s && c); if (c) $('bReopen').textContent = `Reopen game ${c}`; $('deviceNote').hidden = !matchMedia('(pointer: coarse) and (hover: none)').matches; }
 
 function drawShelf() {
-  const found = mem.get('arts', []), all = kitchen.artifacts; $('shelfCount').textContent = `${found.length} of ${all.length} found in the kitchen. Each one unlocks a new cap for your shaker.`;
+  const found = mem.get('arts', []), all = ROOMS.flatMap((r) => r.level.artifacts.map((a) => ({ ...a, room: r }))); $('shelfCount').textContent = `${all.filter((a) => found.includes(a.id)).length} of ${all.length} found so far. Each one unlocks a new cap for your shaker.`;
   $('shelfList').replaceChildren(...all.map((a) => {
     const has = found.includes(a.id), li = document.createElement('li'), d = document.createElement('div'), b = document.createElement('b'), s = document.createElement('small'); li.className = has ? '' : 'no';
-    b.textContent = has ? a.name : 'Still out there'; s.textContent = has ? a.note : 'Look somewhere high in the kitchen.'; d.append(b, s); li.append(d);
+    b.textContent = has ? a.name : 'Still out there'; s.textContent = has ? a.note : `Look somewhere high in ${a.room.the}.`; d.append(b, s); li.append(d);
     if (has) { const w = document.createElement('button'); w.textContent = finish === a.id ? 'Wearing' : 'Wear cap'; w.onclick = () => { finish = finish === a.id ? 'classic' : a.id; mem.set('finish', finish); applyFinish(); net?.send({ t: 'fin', f: finish }); drawShelf(); }; li.append(w); } return li;
   }));
 }
@@ -85,15 +80,17 @@ $('bLeaveLobby').onclick = () => { closeNet(); show('title'); };
 function drawLobby() {
   if (!net) return; const me = net.isHost ? hostChar : 1 - hostChar; [0, 1].forEach((i) => { const b = $('pick' + i); b.classList.toggle('on', i === me); b.setAttribute('aria-pressed', i === me); });
   if (net.isHost) $('lobbyTitle').textContent = net.up ? 'Your friend is here' : 'Waiting for your friend';
-  $('bStart').hidden = !net.isHost; $('bStart').disabled = !net.up; $('bStartSaved').hidden = !(net.isHost && loadSave()); $('bStartSaved').disabled = !net.up;
+  $('bStart').hidden = !net.isHost; $('bStart').disabled = !net.up; { const s = saved(); $('bStartSaved').hidden = !(net.isHost && s); if (s) $('bStartSaved').textContent = `Continue together in ${roomOf(s.level).the}`; } $('bStartSaved').disabled = !net.up;
   $('lobbyMsg').textContent = net.isHost ? (net.up ? 'Either of you can swap shakers. Try the talk button up top.' : '') : 'Your friend starts the game. Either of you can swap shakers.';
 }
 [0, 1].forEach((i) => { $('pick' + i).onclick = () => { if (!net) return; const h = net.isHost ? i : 1 - i; if (net.isHost) { hostChar = h; net.send({ t: 'lobby', h }); drawLobby(); } else net.send({ t: 'want', h }); }; });
-$('bStart').onclick = () => hostStart(null); $('bStartSaved').onclick = () => hostStart(loadSave());
-function hostStart(state) { if (!net?.up) return; if (!state) clearSave(); begin({ me: hostChar, resume: state }); game.running = false; net.send({ t: 'start', me: 1 - hostChar, state: game.state() }); }
+$('bStart').onclick = () => hostStart(null); $('bStartSaved').onclick = () => hostStart(saved());
+// The host opens the game straight away and tells the friend. Both load the room, and it only starts once both have it on screen
+async function hostStart(state) { if (!net?.up) return; if (!state) clearSave(); const p = begin({ me: hostChar, resume: state }), g = game; g.running = false; net.send({ t: 'start', me: 1 - hostChar, state: g.state() }); if (await p && game === g) maybeGo(); }
+function maybeGo() { if (!net?.isHost || !game || !mineReady) return; if (!friendReady) { $('nextText').textContent = 'Waiting for your friend…'; return; } net.send({ t: 'go' }); go(); }
 function onUp() {
   net.send({ t: 'fin', f: finish }); drawMic();
-  if (net.isHost) { net.send({ t: 'lobby', h: hostChar }); if (game && !game.solo) { game.buf.length = 0; game.clock = null; net.send({ t: 'start', me: 1 - game.me, state: game.state(), done: !!game.sim.S.done }); } }
+  if (net.isHost) { net.send({ t: 'lobby', h: hostChar }); if (game && !game.solo) { friendReady = false; game.buf.length = 0; game.clock = null; net.send({ t: 'start', me: 1 - game.me, state: game.state(), done: !!game.sim.S.done }); } }
   drawLobby();
 }
 function onDown() { drawMic(); if (game && !game.solo && screen !== 'end') { game.running = false; $('lostCode').textContent = net.code; show('lost'); } else drawLobby(); }
@@ -101,13 +98,13 @@ function friendLeft() { if (game && !game.solo && screen !== 'end') { toast('You
 function onMsg(m) {
   if (m.t === 'lobby' && !net.isHost) { hostChar = m.h ? 1 : 0; drawLobby(); }
   else if (m.t === 'want' && net.isHost && !game) { hostChar = m.h ? 1 : 0; net.send({ t: 'lobby', h: hostChar }); drawLobby(); }
-  else if (m.t === 'start' && !net.isHost) { begin({ me: m.me ? 1 : 0, resume: m.state }); net.send({ t: 'ready' }); }
-  else if (m.t === 'ready' && net.isHost && game) { net.send({ t: 'go' }); go(); }
+  else if (m.t === 'start' && !net.isHost) { const n = net; begin({ me: m.me ? 1 : 0, resume: m.state }).then((ok) => { if (ok && n === net) { $('nextText').textContent = 'Waiting for your friend…'; net.send({ t: 'ready' }); } }); }
+  else if (m.t === 'ready' && net.isHost && game) { friendReady = true; maybeGo(); }
   else if (m.t === 'go' && !net.isHost) go();
   else if (m.t === 'fin') { friendFinish = String(m.f); applyFinish(); }
-  else if (m.t === 'again' && net.isHost) hostStart(null);
+  else if (m.t === 'again' && net.isHost && game) hostStart(fresh(game.room));
 }
-const go = () => { if (game) { game.running = true; if (screen !== 'play' && screen !== 'pause') show('play'); } };
+const go = () => { if (game && !loading) { game.running = true; if (screen !== 'play' && screen !== 'pause') play(); } };
 
 // ---- voice button --------------------------------------------------------------
 const micB = $('mic'); let toastT = 0;
@@ -124,24 +121,50 @@ function drawMic() {
 }
 
 // ---- playing --------------------------------------------------------------------
-function begin({ me, resume = null }) {
-  attract?.end(); attract = null; game?.end(); if (net) game = new Game({ R: RAPIER, level: kitchen, geo, net, me, resume, Guide }); else game = new Game({ R: RAPIER, level: kitchen, geo, net: null, me, resume, brain: kitchenBot, Guide });
-  view.attach(game.sim, kitchenView); applyFinish(); const c = kitchen.checkpoints[game.sim.players[game.active].checkpoint]; yaw = c.yaw || 0; pitch = -0.22; game.running = true; tipKey = ''; backT = 0;
+// Rooms: the kitchen loads with the page. Later ones are fetched quietly while you play the room before, and built when you arrive.
+const files = {}, making = {}, built = {}, bars = {};
+const fetchRoom = (r) => files[r.id] ??= download(r.id, r.files, (k, got, all) => bars[r.id]?.(k, got, all)).catch((e) => { delete files[r.id]; throw e; });
+const roomReady = (r) => making[r.id] ??= fetchRoom(r).then((b) => build(b, view.renderer)).then((x) => built[r.id] = x).catch((e) => { delete making[r.id]; throw e; });
+let loading = false, mineReady = false, friendReady = false;
+/** Start playing. resume says which room and how far. Resolves to true once the room is on the screen. */
+async function begin({ me, resume = null }) {
+  attract?.end(); attract = null; game?.end(); const r = roomOf(resume?.level) || ROOMS[0], g = game = new Game({ R: RAPIER, room: r, net, me, resume, onDone: finished });
+  mineReady = friendReady = false; tipKey = ''; backT = 0; $('back').classList.remove('on');
+  if (view.roomNow !== built[r.id] || !built[r.id]) {
+    loading = true; g.running = false;
+    try {
+      if (!built[r.id]) { if (screen !== 'next') { $('nextTitle').textContent = `Off to ${r.the}`; $('nextStats').textContent = ''; } nextBar(r); show('next'); }
+      const room = await roomReady(r); if (game !== g) return false; $('nextText').textContent = 'Nearly there…'; await new Promise((f) => setTimeout(f, 30)); if (game !== g) return false;
+      view.setRoom(r.id, room); view.attach(g.sim, r.view); await view.warm().catch((e) => console.warn('warm-up skipped', e.message)); if (game !== g) return false;
+    } catch (e) { console.error(e); if (game === g) { loading = false; quit(); toast(`${cap1(r.the)} did not load`, 'Check your internet connection, then press Continue to try again.'); alertTitle(`${cap1(r.the)} did not load. Check your internet connection, then press Continue to try again.`); } return false; }
+    loading = false; last = performance.now();
+  } else view.attach(g.sim, r.view);
+  applyFinish(); const c = r.level.checkpoints[g.sim.players[g.active].checkpoint]; yaw = c.yaw || 0; pitch = -0.22; mineReady = true; if (!net) g.running = true; return true;
 }
-$('bSolo').onclick = () => { closeNet(); clearSave(); begin({ me: 0 }); play(); intro(); setTimeout(partnerNote, 6000); };
-$('bContinue').onclick = () => { closeNet(); begin({ me: 0, resume: loadSave() }); play(); };
+const cap1 = (t) => t[0].toUpperCase() + t.slice(1);
+function nextBar(r) { bars[r.id] = (k, got, all) => { $('nextBar').style.width = k * 100 + '%'; $('nextText').textContent = k < 1 ? `Next: ${r.the}. ${(got / 1e6).toFixed(1)} of ${(all / 1e6).toFixed(1)} MB` : `Next: ${r.the}`; }; $('nextBar').style.width = '0'; $('nextText').textContent = `Next: ${r.the}`; }
+const alertTitle = (t) => { $('titleMsg').textContent = t; $('titleMsg').hidden = !t; };
+/** A saved game, or the start of the furthest room you have opened. */
+function saved() { const s = loadSave(), n = ROOMS[mem.get('next', 0)]; return s && roomOf(s.level) ? s : n && n !== ROOMS[0] ? fresh(n) : null; }
+/** Runs on both computers when a room is finished, so either of you can open the next one later. */
+function finished(g) {
+  const n = ROOMS.indexOf(g.room) + 1, s = loadSave(), nx = ROOMS[n]; mem.set('next', Math.max(mem.get('next', 0), n));
+  if (!g.host && s && ROOMS.indexOf(roomOf(s.level)) >= n) return; if (nx) putSave(fresh(nx, g.time)); else if (g.host) clearSave();
+}
+$('bSolo').onclick = async () => { closeNet(); clearSave(); if (!await begin({ me: 0 })) return; play(); intro(); setTimeout(partnerNote, 6000); };
+$('bContinue').onclick = async () => { closeNet(); if (await begin({ me: 0, resume: saved() })) play(); };
 const lock = () => { const p = $('view').requestPointerLock?.(); p?.catch?.(() => {}); };
 function play() { show('play'); lock(); }
 const intro = () => toast('The electric grinders arrive today', 'Which makes you two yesterday’s news. Time to go.');
 const partnerNote = () => { if (game?.solo) toast(`Your partner is ${NAME[1 - game.active]}`, 'Stuck? Press F and it comes to you and tells you what to do. Press F again for a lift. Tab swaps shakers.'); };
-function quit() { game?.end(); game = null; closeNet(); startAttract(); show('title'); }
+function quit() { game?.end(); game = null; loading = false; closeNet(); startAttract(); show('title'); }
 $('bResume').onclick = play; $('bQuit').onclick = $('bLostQuit').onclick = $('bEndQuit').onclick = quit; $('bEndShelf').onclick = () => show('shelf');
 const goBack = () => { const p = game?.player; if (p?.alive) { p.invuln = 0; p.die('stuck'); } };
 $('bUnstick').onclick = () => { goBack(); play(); };
-$('bAgain').onclick = () => { if (net) { net.isHost ? hostStart(null) : net.send({ t: 'again' }); } else { begin({ me: game.me }); play(); } };
+$('bAgain').onclick = () => { if (net) { net.isHost ? hostStart(null) : net.send({ t: 'again' }); } else begin({ me: game.active, resume: fresh(game.room) }).then((ok) => ok && play()); };
 $('view').addEventListener('mousedown', (e) => { if (screen !== 'play') return; sound.unlock(); if (!locked) return lock(); if (e.button === 0) mouseSpray = true; }); addEventListener('mouseup', (e) => { if (e.button === 0) mouseSpray = false; });
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === $('view'); document.body.classList.toggle('free', !locked); if (!locked && screen === 'play' && document.hasFocus()) pauseMenu(); });
-function pauseMenu() { $('pauseNote').textContent = net ? 'Your friend is still playing, so the kitchen keeps moving.' : ''; show('pause'); }
+function pauseMenu() { if (!game) return; $('bResume').textContent = `Back to ${game.room.the}`; $('pauseNote').textContent = net ? `Your friend is still playing, so ${game.room.the} keeps moving.` : ''; show('pause'); }
 addEventListener('mousemove', (e) => { if (!locked || screen !== 'play') return; const k = .0023 * cfg.sens, mx = clamp(e.movementX, -200, 200), my = clamp(e.movementY, -200, 200); yaw -= mx * k; pitch = clamp(pitch - my * k * (cfg.inv ? -1 : 1), -1.25, cfg.first ? 1.35 : .95); });
 const typing = (e) => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'range';
 addEventListener('keydown', (e) => {
@@ -180,7 +203,7 @@ function guideHud(dt) {
   const key = near ? show.join() : ''; if (m.dataset.k !== key) { m.dataset.k = key; $('markKeys').replaceChildren(...(near ? show.flatMap((k) => [cap(k), Object.assign(document.createElement('span'), { textContent: DO[k] })]) : [])); }
 }
 function hud(dt) {
-  const sim = game.sim, S = sim.S; guideHud(dt);
+  const sim = game.sim, S = sim.S; guideHud(dt); { const n = after(game.room); if (n && !files[n.id] && game.player.checkpoint >= game.level.checkpoints.length - 3) fetchRoom(n).catch(() => {}); } // have the next room waiting
   backT = keys.has('KeyR') && screen === 'play' && game.player.alive ? backT + dt : 0; $('back').classList.toggle('on', backT > .08); $('backBar').style.width = Math.min(1, backT / .7) * 100 + '%'; if (backT > .7) { backT = 0; keys.delete('KeyR'); goBack(); }
   $('who').textContent = NAME[game.active]; $('arts').textContent = `${sim.artifacts.filter((a) => S['art_' + a.id]).length} of ${sim.artifacts.length} artifacts`;
   const d = view.drawn[1 - game.active], q = view.project([d[0], d[1] + 1.05, d[2]]), tag = $('friendTag'), dist = Math.hypot(...d.map((x, i) => x - view.drawn[game.active][i])); tag.classList.toggle('off', q.off); tag.style.opacity = q.off || dist > 5 ? 1 : 0;
@@ -195,27 +218,33 @@ function effects(list) {
     if (e.type === 'land') { sh.bump(-Math.min(5, e.v * .32)); if (e.v > 7) for (let i = 0; i < 6; i++) view.grains.puff([pos[0], pos[1] + .1, pos[2]], [Math.sin(i) * 2.5, .5, Math.cos(i) * 2.5], .7, .45, '#efe9dc', .22); }
     if (e.type === 'jump') sh.bump(2.6); if (e.type === 'dash') sh.bump(-1.5);
     if (e.type === 'die' && e.why === 'shortcut' && e.p === game.active) toast('No shortcuts!', 'That way skips the puzzle. Follow the green glow.');
-    if (e.type === 'die' && e.why === 'floor' && e.p === game.active) toast('Back up you go!', 'The way out of the kitchen opens later.');
+    if (e.type === 'die' && e.why === 'floor' && e.p === game.active) toast('Back up you go!', `The way out of ${game.room.the} opens later.`);
     if (e.type === 'die' && pos) { view.grains.burst(pos, e.p, 160, 6); for (let i = 0; i < 9; i++) view.grains.puff(pos, [Math.sin(i * .7) * 4, 2, Math.cos(i * .7) * 4], 1.3, .7, e.p ? '#6b5648' : '#ffffff', .4); if (e.p === game.active) view.shake = .8; }
     if (e.type === 'hurt') { if (e.p === game.active) view.shake = .7; for (let i = 0; i < 6; i++) view.grains.puff(pos, [Math.sin(i) * 2, 3, Math.cos(i) * 2], 1, .7, '#ffd9c2', .35); }
-    if (e.type === 'respawn' && e.p === game.active) { yaw = kitchen.checkpoints[game.player.checkpoint].yaw || 0; turnV = 0; pitch = -.22; }
+    if (e.type === 'respawn' && e.p === game.active) { yaw = game.level.checkpoints[game.player.checkpoint].yaw || 0; turnV = 0; pitch = -.22; }
     if (e.type === 'respawn') for (let i = 0; i < 8; i++) view.grains.puff(pos, [Math.sin(i * .8) * 3, 1, Math.cos(i * .8) * 3], .9, .5, '#fff6e2', .4);
     if (e.type === 'sneeze') { view.grains.burst(pos, 1, 90, 5); for (let i = 0; i < 8; i++) view.grains.puff(pos, [-6 - Math.random() * 4, Math.random() * 2, (Math.random() - .5) * 5], 1.6, .8, '#dfeef4', .4); }
     if (e.type === 'icebreak') { view.shake = .8; view.grains.burst(pos, 0, 420, 8); toast('Ice, broken'); }
     if (e.type === 'artifact') { const a = sim.artifacts.find((x) => x.id === e.id); if (a) toast(a.name, a.note); const have = new Set(mem.get('arts', [])); have.add(e.id); mem.set('arts', [...have]); }
     if (e.type === 'win') view.shake = .4;
-    if (e.type === 'levelDone') setTimeout(ending, 1600);
+    if (e.type === 'levelDone') { const g = game; setTimeout(() => { if (game === g) ending(); }, 1600); }
   }
 }
-function ending() { if (!game) return; const S = game.sim.S, n = game.sim.artifacts.filter((a) => S['art_' + a.id]).length, s = Math.round(game.time); clearSave(); $('endStats').textContent = `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s, with ${n} of ${game.sim.artifacts.length} artifacts.`; $('bAgain').hidden = false; show('end'); }
+/** Finished a room: on to the next one, or the end screen if that is not built yet. */
+function ending() {
+  const g = game, r = g.room, S = g.sim.S, n = g.sim.artifacts.filter((a) => S['art_' + a.id]).length, s = Math.round(g.time), stats = `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s so far, with ${n} of ${g.sim.artifacts.length} artifacts from ${r.the}.`, nx = after(r);
+  if (!nx) { $('endTitle').textContent = `Out of ${r.the}`; $('endStats').textContent = stats; $('endNext').textContent = r.next; $('bAgain').textContent = `Play ${r.the} again`; return show('end'); }
+  $('nextTitle').textContent = `Out of ${r.the}`; $('nextStats').textContent = stats; nextBar(nx); show('next'); g.running = false; fetchRoom(nx).catch(() => {});
+  setTimeout(() => { if (game !== g) return; if (!net) begin({ me: g.active, resume: fresh(nx, g.time) }).then((ok) => ok && play()); else if (net.isHost) hostStart(fresh(nx, g.time)); }, 2600); // time to read it
+}
 
 // ---- the title screen is the real kitchen, with both shakers idling on their tray --------
-function startAttract() { attract?.end?.(); attract = new Game({ R: RAPIER, level: kitchen, geo, net: null, me: 0 }); attract.running = true; attract.sim.players[0].teleport([-15.35, 9.6, -16.0], .55); attract.sim.players[1].teleport([-14.2, 9.6, -16.3], .1); view.attach(attract.sim, kitchenView); applyFinish(); }
+function startAttract() { attract?.end?.(); const r = ROOMS[0]; view.setRoom(r.id, built[r.id]); attract = new Game({ R: RAPIER, room: r, quiet: true, net: null, me: 0 }); attract.running = true; attract.sim.players[0].teleport([-15.35, 9.6, -16.0], .55); attract.sim.players[1].teleport([-14.2, 9.6, -16.3], .1); view.attach(attract.sim, r.view); applyFinish(); }
 function titleCam(t) { const a = Math.sin(t * .12) * .1; view.camAt.set(-15.9, 9.75, -16.6); view.camera.position.set(-15.9 + Math.sin(.42 + a) * 4.6, 10.25, -16.6 + Math.cos(.42 + a) * 4.6); view.camera.lookAt(view.camAt); if (view.dof) view.dof.cocMaterial.focusDistance = 4.4; }
 
 let last = performance.now(), waveT = 3;
 function frame(hidden = false, now = performance.now()) {
-  const dt = Math.max(0, Math.min(.1, (now - last) / 1000)); last = now; const g = game || attract; if (!g) return;
+  const dt = Math.max(0, Math.min(.1, (now - last) / 1000)); last = now; const g = game || attract; if (!g || loading) return;
   if (g === attract) { waveT -= dt; const i = emptyInput(); if (waveT < 0) { waveT = 4 + Math.random() * 4; attract.sim.players[Math.random() < .5 ? 0 : 1].in.emote = 1; } else attract.sim.players.forEach((p) => { p.in.emote = 0; }); attract.update(dt, attract.sim.players[0].in.emote ? { ...i, emote: 1 } : i); attract.takeEvents(); attract.sim.players.forEach((p) => { p.checkpoint = 0; }); }
   else { const paused = g.solo && screen !== 'play' && screen !== 'end'; if (!paused) { turnKeys(dt); g.update(dt, input()); emote = 0; } if (!hidden) effects(g.takeEvents()); else if (g.events.length > 200) g.events.splice(0, 100); }
   if (hidden) return;
@@ -229,8 +258,8 @@ new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)']))
 (async () => {
   try {
     view.quality = cfg.quality; await RAPIER.init(); await document.fonts.load('700 20px "Figtree Variable"').catch(() => {});
-    const room = await loadScene('kitchen', manifest, view.renderer, (k, got, all) => { $('bootBar').style.width = k * 100 + '%'; $('bootText').textContent = k < 1 ? `Laying the counter, ${(got / 1e6).toFixed(1)} of ${(all / 1e6).toFixed(1)} MB` : 'Polishing the marble…'; });
-    view.setRoom(room); startAttract(); await view.warm().catch((e) => console.warn('warm-up skipped', e.message)); show('title'); requestAnimationFrame(loop);
+    const r = ROOMS[0]; bars[r.id] = (k, got, all) => { $('bootBar').style.width = k * 100 + '%'; $('bootText').textContent = k < 1 ? `Laying the counter, ${(got / 1e6).toFixed(1)} of ${(all / 1e6).toFixed(1)} MB` : 'Polishing the marble…'; };
+    await roomReady(r); startAttract(); await view.warm().catch((e) => console.warn('warm-up skipped', e.message)); show('title'); requestAnimationFrame(loop);
   } catch (e) { console.error(e); $('bootText').textContent = /webgl/i.test(e.message) ? 'This browser cannot draw 3D. Turn on hardware acceleration in its settings, or try Chrome, Edge or Firefox.' : 'The kitchen did not load. Check your connection and refresh the page.'; }
 })();
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__pot = { get game() { return game; }, get net() { return net; }, get voice() { return voice; }, view, sound, cam: (y, p) => { yaw = y; pitch = p; }, keys, setLocked: (v) => { locked = v; document.body.classList.toggle('free', !v); } };

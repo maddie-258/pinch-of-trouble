@@ -5,7 +5,7 @@
 body{margin:0;overflow:hidden;background:var(--sage);color:var(--ink);font:500 17px/1.5 var(--body)}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;outline:0}
 .screen{position:fixed;inset:0;display:none;align-items:center;padding:24px max(24px,6vw);overflow:auto}
-body[data-screen=boot] #boot,body[data-screen=title] #title,body[data-screen=friend] #friend,body[data-screen=lobby] #lobby,body[data-screen=how] #how,body[data-screen=shelf] #shelf,body[data-screen=settings] #settings,body[data-screen=pause] #pause,body[data-screen=lost] #lost,body[data-screen=end] #end{display:flex}
+body[data-screen=boot] #boot,body[data-screen=next] #next,body[data-screen=title] #title,body[data-screen=friend] #friend,body[data-screen=lobby] #lobby,body[data-screen=how] #how,body[data-screen=shelf] #shelf,body[data-screen=settings] #settings,body[data-screen=pause] #pause,body[data-screen=lost] #lost,body[data-screen=end] #end{display:flex}
 .sheet{width:min(430px,100%);margin-block:auto;padding:30px 32px 24px;background:var(--salt);border-radius:26px;box-shadow:0 30px 70px -18px rgba(12,18,15,.6)}
 .sheet.wide{width:min(620px,100%)}
 h1,h2{font-family:var(--fat);font-weight:400;line-height:1.02;margin:0 0 14px;text-wrap:balance}h1{font-size:clamp(42px,5.2vw,58px)}h2{font-size:34px}
