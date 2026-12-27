@@ -104,7 +104,7 @@ function onMsg(m) {
   else if (m.t === 'fin') { friendFinish = String(m.f); applyFinish(); }
   else if (m.t === 'again' && net.isHost && game) hostStart(fresh(game.room));
 }
-const go = () => { if (game && !loading) { game.running = true; if (screen !== 'play' && screen !== 'pause') play(); } };
+const go = () => { if (game && !loading) { game.running = true; if (screen !== 'play' && screen !== 'pause') show('play'); } }; // the mouse stays captured from the room before
 
 // ---- voice button --------------------------------------------------------------
 const micB = $('mic'); let toastT = 0;
