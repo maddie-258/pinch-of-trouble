@@ -3,11 +3,13 @@ import { readFileSync } from 'node:fs';
 import { Sim } from '../src/sim/sim.js';
 import { emptyInput } from '../src/sim/player.js';
 import kitchen from '../src/levels/house/kitchen.js';
+import dining from '../src/levels/house/dining.js';
+const LEVELS = { kitchen, dining };
 let ready;
 export async function makeSim(opts) {
   await (ready ??= RAPIER.init());
-  const geo = JSON.parse(readFileSync(new URL('../src/levels/house/kitchen.geo.json', import.meta.url)));
-  return new Sim(RAPIER, kitchen, geo, opts);
+  const room = opts?.room || 'kitchen', geo = JSON.parse(readFileSync(new URL(`../src/levels/house/${room}.geo.json`, import.meta.url)));
+  return new Sim(RAPIER, LEVELS[room], geo, opts);
 }
 /** Drives both shakers with the same inputs a person has: direction, jump, dash, spray, grab. */
 export class Bots {

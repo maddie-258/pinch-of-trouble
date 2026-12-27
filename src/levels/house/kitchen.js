@@ -33,7 +33,7 @@ function fairPlay(sim, p, dt) {
   const side = x < 11 ? 0 : x > 20.05 ? 2 : x > 14.6 && x < 16.4 ? 1 : -1, m = p.pass ??= { side: side < 0 ? 0 : side, up: y > 14, rowed: x > 3.6, bad: 0, cl: 9, cr: 9, hot: [0, 0, 0, 0] };
   // The hot glass only counts as crossed if somebody else was cooling it: touching the middle pad yourself on the way is not enough
   const by = (k) => sim.players.some((q) => q !== p && q.alive && sim.onSpot(q, BUTTONS[k].pos, BUTTONS[k].r)), far = by('hobB') || by('hobC'); m.cr = far ? 0 : m.cr + dt; m.cl = far || by('hobA') ? 0 : m.cl + dt;
-  if (side < 0) { const i = x < 15.5 ? 0 : 2; m.hot[i] += dt; if ((i ? m.cr : m.cl) < .15) m.hot[i + 1] += dt; } // seconds over each half, and how many of them it was cooled if (!p.grounded) return;
+  if (side < 0) { const i = x < 15.5 ? 0 : 2; m.hot[i] += dt; if ((i ? m.cr : m.cl) < .15) m.hot[i + 1] += dt; } // seconds over each half, and how many of them it was cooled. Judged in the air too
   const on = (n) => p.groundBody?.handle === sim.movers[n]?.body.handle, top = z < -12.8; let cheat = false;
   if (top) {
     if (on('tower2') && y > C + 2 || on('basket') && y > SHELF - 1.5) m.up = true; else if (y < C + 1) m.up = false;

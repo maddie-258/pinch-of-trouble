@@ -25,7 +25,7 @@ export class Player {
     this.tumble = 0; this.dead = 0; this.invuln = 0;
     this.spraying = false; this.sprayT = 0; this.held = null; this.using = null; this.emote = 0; this.emoteT = 0;
     this.boosted = 0; this.checkpoint = 0; this.wet = 0; this.lastVy = 0;
-    this.spawn = spawn; this.net = null;
+    this.spawn = spawn; this.net = null; this.carry = null; this.coast = 0;
   }
   get pos() { return v3(this.body.translation()); }
   get vel() { return this.local ? v3(this.body.linvel()) : (this.net?.v || [0, 0, 0]); }
@@ -41,8 +41,12 @@ export class Player {
       this.body.setLinvel({ x: 0, y: 0, z: 0 }, true); this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
       this.body.setRotation(qobj(qaxis([0, 1, 0], yaw)), true);
     }
-    this.yaw = yaw; this.lastVy = 0;
+    this.yaw = yaw; this.lastVy = 0; this.carry = null; this.coast = 0;
   }
+  /** Thrown through the air: flies the whole arc, still steerable, for t seconds. */
+  launch(v, t) { this.body.setLinvel(xyz(v), true); this.rising = true; this.jumped = false; this.grounded = false; this.air = 1; this.coast = t; }
+  /** Riding something that needs a steady partner? Then nobody can lift this shaker. */
+  get still() { return !!this.sim.level.still?.(this.sim, this); }
 
   die(why) {
     if (!this.local || this.dead > 0 || this.invuln > 0) return;
@@ -62,7 +66,7 @@ export class Player {
   /** Pick what the spray points at: gently locks onto the partner, so boosting feels generous. */
   computeAim() {
     const a = norm(this.in.aim), o = this.sim.players[1 - this.index];
-    if (o && o.alive) {
+    if (o && o.alive && !o.still) {
       const d = sub(o.pos, this.nozzle), h = Math.hypot(d[0], d[2]), l = len(d);
       if (l < T.sprayRange + 0.4 && h < 2.7) {
         const c = h < 0.9 ? 1 : (a[0] * d[0] + a[2] * d[2]) / (h * (Math.hypot(a[0], a[2]) || 1));
@@ -76,7 +80,7 @@ export class Player {
   receiveSpray(dt) {
     const o = this.sim.players[1 - this.index];
     this.boosted = Math.max(0, this.boosted - dt);
-    if (!o || !o.spraying || !o.alive) return;
+    if (!o || !o.spraying || !o.alive || this.carry || this.still) return;
     const n = o.nozzle, d = sub(this.pos, n), l = len(d);
     if (l > T.sprayRange + 0.6 || dot(norm(d), o.aim) < 0.8) return;
     if (this.sim.blocked(n, this.pos)) return;
@@ -121,15 +125,17 @@ export class Player {
     const gb = hit ? hit.collider.parent() : null;
     let gv = [0, 0, 0];
     if (gb && !gb.isFixed()) gv = v3(gb.velocityAtPoint(xyz([p[0], p[1] - gap, p[2]])));
-    const relVy = v[1] - gv[1];
+    const tag = hit && sim.tags.get(hit.collider.handle), sloped = tag === 'slip' || tag === 'ramp'; let nrm = null;
+    if (sloped) { const h2 = sim.world.castRayAndGetNormal(new sim.R.Ray(xyz(p), { x: 0, y: -1, z: 0 }), 1.6, true, sim.R.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, b); if (h2 && h2.normal.y > .5) nrm = v3(h2.normal); }
+    const relVy = v[1] - gv[1] + (nrm ? clamp((nrm[0] * v[0] + nrm[2] * v[2]) / nrm[1], -9, 9) : 0); // on a slope, moving along it is not falling
     if (this.rising && relVy < 0.5) this.rising = false;
     this.grounded = !!hit && gap < T.ride + (wasGrounded ? 0.2 : 0.05) && !this.rising && this.boosted <= 0 && ny > 0.6;
     this.groundBody = this.grounded ? gb : null; this.groundVel = gv;
-    this.groundTag = this.grounded ? sim.tags.get(hit.collider.handle) : null;
+    this.groundTag = this.grounded ? tag : null; if (this.grounded) this.coast = 0; this.coast = Math.max(0, this.coast - dt);
     if (this.grounded) {
       if (!wasGrounded && this.lastVy < -3) {
         sim.emit('land', { p: this.index, v: -this.lastVy, pos: this.feet });
-        if (this.lastVy < -T.smashSpeed) return this.die('smash');
+        if (this.lastVy < -T.smashSpeed && this.groundTag !== 'soft') return this.die('smash');
       }
       this.air = 0; this.airDash = true;
       const f = clamp((T.ride - gap) * 620 - relVy * 42, -120, 320) * m;
@@ -143,18 +149,22 @@ export class Player {
     const ml = Math.hypot(inp.mx, inp.mz), s = ml > 1 ? 1 / ml : 1;
     const slow = this.held ? 0.62 : this.using ? 0.25 : 1;
     let want = [inp.mx * s * T.runSpeed * slow, 0, inp.mz * s * T.runSpeed * slow];
-    const slip = this.groundTag === 'slip' ? 0.12 : 1;
     if (this.dashT > 0) { this.dashT -= dt; want = mul(this.dashDir, T.dashSpeed); }
     const base = this.grounded ? gv : [0, 0, 0];
     let dvx = want[0] + base[0] - v[0], dvz = want[2] + base[2] - v[2];
-    const acc = (this.dashT > 0 ? 260 : this.grounded ? T.groundAccel * slip : (ml > 0.05 ? T.airAccel : 7)) * (this.tumble > 0 ? 0.15 : 1) * dt;
+    const acc = (this.dashT > 0 ? 260 : this.grounded ? T.groundAccel : (ml > 0.05 ? T.airAccel : this.coast > 0 ? 0 : 7)) * (this.tumble > 0 ? 0.15 : 1) * dt;
     const dl = Math.hypot(dvx, dvz); if (dl > acc) { dvx *= acc / dl; dvz *= acc / dl; }
+    if (this.groundTag === 'slip' && nrm) { // silky cloth: gravity does the running, you only steer
+      const g = T.gravity * nrm[1], dl2 = Math.hypot(nrm[0], nrm[2]) || 1, dn = [nrm[0] / dl2, nrm[2] / dl2], al = inp.mx * s * dn[0] + inp.mz * s * dn[1], ac = [inp.mx * s - dn[0] * al * .75, inp.mz * s - dn[1] * al * .75], va = v[0] * dn[0] + v[2] * dn[1];
+      dvx = (nrm[0] * g + ac[0] * 26 - (v[0] - va * dn[0]) * 4 - va * dn[0] * 1.35) * dt; dvz = (nrm[2] * g + ac[1] * 26 - (v[2] - va * dn[1]) * 4 - va * dn[1] * 1.35) * dt;
+    }
+    if (this.carry) { const c = this.carry, e = sub(c.to, p), k = [0, 1, 2].map((i) => c.v[i] + clamp(e[i] * 9, -7, 7)); b.setLinvel({ x: k[0], y: k[1] + T.gravity * dt, z: k[2] }, true); this.grounded = false; this.air = 1; this.rising = true; this.jumped = false; this.coast = 0; dvx = dvz = 0; }
     b.applyImpulse({ x: dvx * m, y: 0, z: dvz * m }, true);
     if (this.grounded && gb && gb.isDynamic()) gb.applyImpulseAtPoint({ x: -dvx * m * 0.5, y: 0, z: -dvz * m * 0.5 }, xyz([p[0], p[1] - gap, p[2]]), true);
 
     // Jump (buffered, with coyote time and a shorter hop on early release)
     this.jumpBuf = inp.jump && !this.prevJump ? T.jumpBuffer : Math.max(0, this.jumpBuf - dt);
-    if (this.jumpBuf > 0 && (this.grounded || this.air < T.coyote) && !this.rising && this.tumble <= 0) {
+    if (this.jumpBuf > 0 && !this.carry && (this.grounded || this.air < T.coyote) && !this.rising && this.tumble <= 0) {
       v = this.vel;
       b.setLinvel({ x: v[0], y: T.jumpSpeed + Math.max(0, gv[1]), z: v[2] }, true);
       if (gb && gb.isDynamic()) gb.applyImpulseAtPoint({ x: 0, y: -T.jumpSpeed * m * 0.5, z: 0 }, xyz([p[0], p[1] - gap, p[2]]), true);
@@ -211,7 +221,7 @@ export class Player {
     if (!inp.grab) { this.held = null; this.using = null; return; }
     if (!this.held && !this.using) { // keeps reaching for as long as E is held
       let best = null, bd = 1.75; const p = this.pos;
-      for (const h of sim.handles) if (h.enabled(sim)) { const d = len(sub(h.at(sim), p)); if (d < h.r && d < bd + 1) { this.using = h.id; return; } }
+      for (const h of sim.handles) if (h.enabled(sim, this)) { const d = len(sub(h.at(sim), p)); if (d < h.r && d < bd + 1) { this.using = h.id; return; } }
       for (const pr of sim.props) {
         if (pr.fixed) continue;
         const d = len(sub(pr.pos, p)) - pr.radius;
@@ -220,7 +230,7 @@ export class Player {
       }
       if (best) { this.held = best.name; sim.emit('grab', { p: this.index, pos: best.pos }); }
     }
-    if (this.using) { const h = sim.handles.find((x) => x.id === this.using); if (!h || !h.enabled(sim) || len(sub(h.at(sim), this.pos)) > h.r + 0.5) this.using = null; }
+    if (this.using) { const h = sim.handles.find((x) => x.id === this.using); if (!h || !h.enabled(sim, this) || len(sub(h.at(sim), this.pos)) > h.r + 0.5) this.using = null; }
     if (this.held) { const pr = sim.prop(this.held); if (!pr || len(sub(pr.pos, this.pos)) > pr.radius + 1.9) this.held = null; }
   }
 
@@ -231,14 +241,14 @@ export class Player {
     this.grounded = !!(n.f & 1); this.spraying = !!(n.f & 2) && !(n.f & 4); this.dead = n.f & 4 ? 1 : 0;
     this.tumble = n.f & 8 ? 0.1 : 0; this.boosted = n.f & 16 ? 0.1 : 0;
     this.collider.setEnabled(this.dead <= 0);
-    this.held = n.held; this.using = n.using; this.checkpoint = n.cp; this.emote = n.em; this.emoteT = n.em ? 1 : 0;
+    this.held = n.held; this.using = n.using; this.in.mx = n.mv?.[0] || 0; this.in.mz = n.mv?.[1] || 0; this.checkpoint = n.cp; this.emote = n.em; this.emoteT = n.em ? 1 : 0;
   }
 
   pack() {
     const r = (a) => a.map((x) => Math.round(x * 1000) / 1000);
     return { p: r(this.pos), v: r(this.vel), q: r(this.rot), yaw: Math.round(this.yaw * 1000) / 1000, aim: r(this.aim),
       f: (this.grounded ? 1 : 0) | (this.spraying ? 2 : 0) | (this.dead > 0 ? 4 : 0) | (this.tumble > 0 ? 8 : 0) | (this.boosted > 0 ? 16 : 0),
-      held: this.held, using: this.using, cp: this.checkpoint, em: this.emoteT > 0 ? this.emote : 0 };
+      held: this.held, using: this.using, mv: this.using ? r([this.in.mx, this.in.mz]) : undefined, cp: this.checkpoint, em: this.emoteT > 0 ? this.emote : 0 };
   }
 }
 const mul4 = (a, s) => a.map((x) => x * s);

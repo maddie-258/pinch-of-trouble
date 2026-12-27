@@ -2,7 +2,7 @@
 import json, os, sys, urllib.request, concurrent.futures as cf
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '.cache', 'ph')
 UA = {'User-Agent': 'pinch-of-trouble-asset-fetch/1.0'}
-MODELS = '''wooden_cutting_board food_apple_01 lemon yellow_onion croissant bananas food_avocado_01 food_lime_01
+MODELS = '''seadogs_compass lambis_shell Camera_01 wooden_cutting_board food_apple_01 lemon yellow_onion croissant bananas food_avocado_01 food_lime_01
 food_pomegranate_01 sweet_potato potted_plant_04 calathea_orbifolia_01 wooden_bowl_01 wooden_bowl_02 ceramic_vase_01
 ceramic_vase_03 jug_01 wooden_spoon tea_set_01 pot_enamel_01 bar_chair_round_01 modern_ceiling_lamp_01 carrot_cake
 wine_bottles_01 carved_wooden_elephant vintage_pocket_watch brass_goblets wicker_basket_01 planter_pot_clay'''.split()
