@@ -36,7 +36,8 @@ export class Grains {
           } else { q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.r += dt * 9; }
           if (q.y < -3) q.life = 0;
         }
-        const s = q.s * Math.min(1, q.life * 1.5); O.position.set(q.x, q.y, q.z); O.rotation.set(q.r, q.r * 1.7, 0); O.scale.setScalar(Math.max(0, s)); O.updateMatrix(); m.setMatrixAt(i, O.matrix);
+        let s = q.s * Math.min(1, q.life * 1.5); if (this.eye) s *= Math.min(1, Math.max(.12, (Math.hypot(q.x - this.eye.x, q.y - this.eye.y, q.z - this.eye.z) - .3) / 1.6)); // seen from inside the shaker, near grains must not turn into boulders
+        O.position.set(q.x, q.y, q.z); O.rotation.set(q.r, q.r * 1.7, 0); O.scale.setScalar(Math.max(0, s)); O.updateMatrix(); m.setMatrixAt(i, O.matrix);
       }
       if (dirty) m.instanceMatrix.needsUpdate = true;
     });

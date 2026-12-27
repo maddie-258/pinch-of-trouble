@@ -1,7 +1,7 @@
 // Helper servers for linking two computers. "stun" tells each computer its own outside address;
 // "turn" is the relay that passes the game and voice along (still encrypted) when a direct link is blocked.
 // The relay login has to ship with the page, so treat it as public: if it is misused, make a new one and replace it here.
-export const RELAY = null; // { host: 'relay.example.com', user: '…', pass: '…', tls: false }
+export const RELAY = { host: 'free.expressturn.com:3478', user: '000000002113755042', pass: 'iqd+8ZYlXZ8OTIk/54Fnq8I2MqQ=', tls: false }; // public by design: every player's browser needs it. Used up? Make new ones at expressturn.com
 
 const FIND = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
 const LIBRARY = { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }; // PeerJS's shared relay, only until ours is set

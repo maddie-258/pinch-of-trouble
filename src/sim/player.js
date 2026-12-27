@@ -22,7 +22,7 @@ export class Player {
     this.grounded = false; this.groundBody = null; this.groundVel = [0, 0, 0];
     this.air = 0; this.jumpBuf = 0; this.rising = false; this.prevJump = false; this.prevDash = false; this.prevSpray = false;
     this.dashT = 0; this.dashCd = 0; this.dashDir = [0, 0, 1]; this.airDash = true;
-    this.tumble = 0; this.dead = 0; this.invuln = 0; this.hearts = 3; this.heal = 0;
+    this.tumble = 0; this.dead = 0; this.invuln = 0;
     this.spraying = false; this.sprayT = 0; this.held = null; this.using = null; this.emote = 0; this.emoteT = 0;
     this.boosted = 0; this.checkpoint = 0; this.wet = 0; this.lastVy = 0;
     this.spawn = spawn; this.net = null;
@@ -52,12 +52,11 @@ export class Player {
 
   hurt(dir, power = 8) {
     if (!this.local || this.invuln > 0 || this.dead > 0) return;
-    this.hearts--; this.heal = 0; this.invuln = 1.1; this.tumble = 0.55; this.held = null;
+    this.invuln = 1.1; this.tumble = 0.55; this.held = null;
     this.rising = true; this.jumped = false; this.grounded = false;
     this.body.applyImpulse(xyz(mul(dir, power * T.mass)), true);
     this.body.applyTorqueImpulse({ x: dir[2] * 0.5, y: 0.1, z: -dir[0] * 0.5 }, true);
     this.sim.emit('hurt', { p: this.index, pos: this.pos });
-    if (this.hearts <= 0) { this.invuln = 0; this.die('hurt'); }
   }
 
   /** Pick what the spray points at: gently locks onto the partner, so boosting feels generous. */
@@ -100,13 +99,12 @@ export class Player {
     const sim = this.sim, b = this.body, inp = this.in, m = T.mass;
     this.invuln = Math.max(0, this.invuln - dt);
     this.tumble = Math.max(0, this.tumble - dt);
-    if (this.hearts < 3) { this.heal += dt; if (this.heal > 4) { this.hearts++; this.heal = 0; } }
     if (this.dead > 0) {
       this.dead -= dt;
       b.setLinvel({ x: 0, y: 0, z: 0 }, true); b.setGravityScale(0, true); this.collider.setEnabled(false);
       if (this.dead <= 0) {
         this.collider.setEnabled(true); b.setGravityScale(1, true);
-        this.hearts = 3; this.invuln = 1; this.tumble = 0; this.wet = 0;
+        this.invuln = 1; this.tumble = 0; this.wet = 0;
         const c = sim.level.checkpoints[this.checkpoint];
         this.teleport(add(c.spawn, [this.index ? 0.45 : -0.45, T.ride, 0]), c.yaw || 0);
         sim.emit('respawn', { p: this.index, pos: this.pos });
@@ -190,7 +188,7 @@ export class Player {
 
     // Balance: a torsion spring keeps us upright. Knock us hard and it goes slack, so we really topple.
     const spraying = this.spraying && Math.hypot(this.aim[0], this.aim[2]) > 0.2;
-    const wantYaw = spraying ? Math.atan2(this.aim[0], this.aim[2]) : ml > 0.05 ? Math.atan2(inp.mx, inp.mz) : this.yaw;
+    const wantYaw = spraying ? Math.atan2(this.aim[0], this.aim[2]) : ml > 0.05 ? Math.atan2(inp.mx, inp.mz) : inp.look ?? this.yaw;
     this.yaw = wrap(this.yaw + wrap(wantYaw - this.yaw) * Math.min(1, dt * 14));
     const lean = this.grounded ? 0.02 : 0.01;
     const up = norm([clamp((want[0] - v[0] + base[0]) * lean * 1.6 + want[0] * lean, -0.4, 0.4), 1, clamp((want[2] - v[2] + base[2]) * lean * 1.6 + want[2] * lean, -0.4, 0.4)]);
@@ -233,14 +231,14 @@ export class Player {
     this.grounded = !!(n.f & 1); this.spraying = !!(n.f & 2) && !(n.f & 4); this.dead = n.f & 4 ? 1 : 0;
     this.tumble = n.f & 8 ? 0.1 : 0; this.boosted = n.f & 16 ? 0.1 : 0;
     this.collider.setEnabled(this.dead <= 0);
-    this.held = n.held; this.using = n.using; this.checkpoint = n.cp; this.emote = n.em; this.emoteT = n.em ? 1 : 0; this.hearts = n.h;
+    this.held = n.held; this.using = n.using; this.checkpoint = n.cp; this.emote = n.em; this.emoteT = n.em ? 1 : 0;
   }
 
   pack() {
     const r = (a) => a.map((x) => Math.round(x * 1000) / 1000);
     return { p: r(this.pos), v: r(this.vel), q: r(this.rot), yaw: Math.round(this.yaw * 1000) / 1000, aim: r(this.aim),
       f: (this.grounded ? 1 : 0) | (this.spraying ? 2 : 0) | (this.dead > 0 ? 4 : 0) | (this.tumble > 0 ? 8 : 0) | (this.boosted > 0 ? 16 : 0),
-      held: this.held, using: this.using, cp: this.checkpoint, em: this.emoteT > 0 ? this.emote : 0, h: this.hearts };
+      held: this.held, using: this.using, cp: this.checkpoint, em: this.emoteT > 0 ? this.emote : 0 };
   }
 }
 const mul4 = (a, s) => a.map((x) => x * s);

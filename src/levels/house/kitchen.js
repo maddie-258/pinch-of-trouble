@@ -168,7 +168,8 @@ export default {
 
   resetProp(sim, pr) {
     const p = pr.pos;
-    if (pr.name === 'sponge') return p[1] > 9.8 || p[0] > 4.4 || p[0] < -5.5 || p[2] > -13.3;
+    if (pr.name === 'sponge') return (sim.S.water < 0.02 && !sim.S.board && p[0] > -1.2 && sim.players.every((q) => len(sub(q.pos, p)) > 2.5)) // nobody left aboard: back to the near side
+      || p[1] > 9.8 || p[0] > 4.4 || p[0] < -5.5 || p[2] > -13.3;
     return !pr.fixed && p[1] < 0.9 && pr.home[1] > 5;
   },
 };

@@ -9,6 +9,7 @@ import { emptyInput } from './sim/player.js';
 import { T } from './sim/tuning.js';
 import { clamp } from './sim/vec.js';
 import kitchen from './levels/house/kitchen.js';
+import kitchenBot from './levels/house/kitchen.bot.js';
 import { kitchenView } from './levels/house/kitchen.view.js';
 import geo from './levels/house/kitchen.geo.json';
 import manifest from './levels/house/kitchen.manifest.json';
@@ -48,7 +49,7 @@ function drawMusic() { const on = sound.musicOn; $('music').setAttribute('aria-p
 const toggleMusic = () => { sound.unlock(); sound.toggleMusic(); drawMusic(); };
 $('music').onclick = $('sMusicOn').onclick = toggleMusic; $('sMusic').value = sound.musicVol; $('sFx').value = sound.fxVol; $('sVoice').value = cfg.voice; $('sSens').value = cfg.sens; $('sQual').value = cfg.quality; $('sInv').checked = cfg.inv; drawMusic();
 $('sMusic').oninput = (e) => { sound.setVolume('music', +e.target.value); if (!sound.musicOn && +e.target.value > 0) { sound.setMusic(true); drawMusic(); } }; $('sFx').oninput = (e) => sound.setVolume('fx', +e.target.value);
-const saveCfg = () => mem.set('cfg', cfg); $('sVoice').oninput = (e) => { cfg.voice = +e.target.value; if (voice) voice.el.volume = cfg.voice; saveCfg(); }; $('sSens').oninput = (e) => { cfg.sens = +e.target.value; saveCfg(); }; $('sInv').onchange = (e) => { cfg.inv = e.target.checked; saveCfg(); }; $('sQual').onchange = (e) => { cfg.quality = e.target.value; view.auto = 1; view.setQuality(cfg.quality); saveCfg(); };
+const saveCfg = () => mem.set('cfg', cfg), setFirst = (on) => { cfg.first = on; $('sCam').value = on ? 'first' : 'third'; saveCfg(); }; $('sVoice').oninput = (e) => { cfg.voice = +e.target.value; if (voice) voice.el.volume = cfg.voice; saveCfg(); }; $('sSens').oninput = (e) => { cfg.sens = +e.target.value; saveCfg(); }; $('sCam').value = cfg.first ? 'first' : 'third'; $('sCam').onchange = (e) => { setFirst(e.target.value === 'first'); }; $('sInv').onchange = (e) => { cfg.inv = e.target.checked; saveCfg(); }; $('sQual').onchange = (e) => { cfg.quality = e.target.value; view.auto = 1; view.setQuality(cfg.quality); saveCfg(); };
 
 // ---- friend: codes, lobby ----------------------------------------------------
 const WHY = { 'peer-unavailable': 'No game is open with that code. Check it with your friend, and make sure their page is still open.', full: 'That game already has two players.', version: 'One of you has an older copy of the game. Both refresh the page and try again.', blocked: 'Found your friend, but something is blocking the link between your two computers. Turn off any VPN, refresh both pages and try again. If it still fails, copy the report below and send it to the game\'s maker.', noanswer: 'Your friend\'s page did not answer. Ask them to keep it open in front, then try again.', closed: 'The connection closed before the game could start. Try once more.' };
@@ -123,14 +124,15 @@ function drawMic() {
 
 // ---- playing --------------------------------------------------------------------
 function begin({ me, resume = null }) {
-  attract?.end(); attract = null; game?.end(); if (net) game = new Game({ R: RAPIER, level: kitchen, geo, net, me, resume }); else game = new Game({ R: RAPIER, level: kitchen, geo, net: null, me, resume });
+  attract?.end(); attract = null; game?.end(); if (net) game = new Game({ R: RAPIER, level: kitchen, geo, net, me, resume }); else game = new Game({ R: RAPIER, level: kitchen, geo, net: null, me, resume, brain: kitchenBot });
   view.attach(game.sim, kitchenView); applyFinish(); const c = kitchen.checkpoints[game.sim.players[game.active].checkpoint]; yaw = c.yaw || 0; pitch = -0.22; game.running = true; hintT = 0; hintId = '';
 }
-$('bSolo').onclick = () => { closeNet(); clearSave(); begin({ me: 0 }); play(); intro(); };
+$('bSolo').onclick = () => { closeNet(); clearSave(); begin({ me: 0 }); play(); intro(); setTimeout(partnerNote, 6000); };
 $('bContinue').onclick = () => { closeNet(); begin({ me: 0, resume: loadSave() }); play(); };
 const lock = () => { const p = $('view').requestPointerLock?.(); p?.catch?.(() => {}); };
 function play() { show('play'); lock(); }
 const intro = () => toast('The electric grinders arrive today', 'Which makes you two yesterday’s news. Time to go.');
+const partnerNote = () => { if (game?.solo) toast(`Your partner is ${NAME[1 - game.active]}`, 'It plays by itself and does the half you leave open. Press F to call it over for a lift, or Tab to swap shakers.'); };
 function quit() { game?.end(); game = null; closeNet(); startAttract(); show('title'); }
 $('bResume').onclick = play; $('bQuit').onclick = $('bLostQuit').onclick = $('bEndQuit').onclick = quit; $('bEndShelf').onclick = () => show('shelf');
 $('bUnstick').onclick = () => { const p = game?.player; if (p?.alive) { p.invuln = 0; p.die('stuck'); } play(); };
@@ -138,12 +140,12 @@ $('bAgain').onclick = () => { if (net) { net.isHost ? hostStart(null) : net.send
 $('view').addEventListener('mousedown', (e) => { if (screen !== 'play') return; sound.unlock(); if (!locked) return lock(); if (e.button === 0) mouseSpray = true; }); addEventListener('mouseup', (e) => { if (e.button === 0) mouseSpray = false; });
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === $('view'); document.body.classList.toggle('free', !locked); if (!locked && screen === 'play' && document.hasFocus()) pauseMenu(); });
 function pauseMenu() { $('pauseNote').textContent = net ? 'Your friend is still playing, so the kitchen keeps moving.' : ''; show('pause'); }
-addEventListener('mousemove', (e) => { if (!locked || screen !== 'play') return; const k = .0023 * cfg.sens, mx = clamp(e.movementX, -200, 200), my = clamp(e.movementY, -200, 200); yaw -= mx * k; pitch = clamp(pitch - my * k * (cfg.inv ? -1 : 1), -1.25, .95); });
+addEventListener('mousemove', (e) => { if (!locked || screen !== 'play') return; const k = .0023 * cfg.sens, mx = clamp(e.movementX, -200, 200), my = clamp(e.movementY, -200, 200); yaw -= mx * k; pitch = clamp(pitch - my * k * (cfg.inv ? -1 : 1), -1.25, cfg.first ? 1.35 : .95); });
 const typing = (e) => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'range';
 addEventListener('keydown', (e) => {
   if (typing(e)) return; sound.unlock();
   if (e.code === 'KeyM' && !e.repeat) toggleMusic(); if (e.code === 'KeyV' && !e.repeat && net?.up) voice.gesture.press(performance.now());
-  if (screen === 'play') { if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); if (!e.repeat) { if (e.code === 'Tab') game?.swap(); if (e.code === 'KeyF') emote = 1; if (e.code === 'Escape') pauseMenu(); } keys.add(e.code); }
+  if (screen === 'play') { if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); if (!e.repeat) { if (e.code === 'Tab') game?.swap(); if (e.code === 'KeyF') emote = 1; if (e.code === 'KeyC') setFirst(!cfg.first); if (e.code === 'Escape') pauseMenu(); } keys.add(e.code); }
   else if (screen === 'pause' && e.code === 'Escape' && !e.repeat) play();
 });
 addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyV') voice?.gesture.release(); });
@@ -153,7 +155,7 @@ function input() {
   const i = emptyInput(); if (screen !== 'play') { i.aim = game.player.in.aim; return i; } const k = (...c) => c.some((x) => keys.has(x)) ? 1 : 0;
   const f = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown'), r = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), s = Math.sin(yaw), c = Math.cos(yaw);
   i.mx = s * f - c * r; i.mz = c * f + s * r; i.jump = !!k('Space'); i.dash = !!k('KeyQ'); i.spray = mouseSpray || !!k('ShiftLeft', 'ShiftRight'); i.grab = !!k('KeyE'); i.emote = emote;
-  const p = clamp(pitch + .24, -1.2, 1.3); i.aim = [s * Math.cos(p), Math.sin(p), c * Math.cos(p)]; return i;
+  const p = cfg.first ? pitch : clamp(pitch + .24, -1.2, 1.3); i.aim = [s * Math.cos(p), Math.sin(p), c * Math.cos(p)]; return i;
 }
 
 // ---- heads-up display --------------------------------------------------------------
@@ -162,9 +164,11 @@ let hintT = 0, hintId = '';
 function hud(dt) {
   const sim = game.sim, me = game.player, S = sim.S; hintT -= dt;
   if (hintT <= 0) { hintT = .25; const h = kitchen.hints.find((x) => sim.inBox(me.feet, x.box) && !(x.until && S[x.until] >= 1)); if (h) $('hint').textContent = h.text; hintId = h?.id || ''; $('hint').classList.toggle('on', !!h); }
-  $('who').textContent = NAME[game.active]; $('hearts').textContent = '♥'.repeat(Math.max(0, me.hearts)); $('arts').textContent = `${sim.artifacts.filter((a) => S['art_' + a.id]).length} of ${sim.artifacts.length} artifacts`;
+  $('who').textContent = NAME[game.active]; $('arts').textContent = `${sim.artifacts.filter((a) => S['art_' + a.id]).length} of ${sim.artifacts.length} artifacts`;
   const d = view.drawn[1 - game.active], q = view.project([d[0], d[1] + 1.05, d[2]]), tag = $('friendTag'), dist = Math.hypot(...d.map((x, i) => x - view.drawn[game.active][i])); tag.classList.toggle('off', q.off); tag.style.opacity = q.off || dist > 5 ? 1 : 0;
   tag.style.transform = `translate(${q.x}px,${q.y}px) translate(-50%,-100%)`; tag.firstChild.textContent = NAME[1 - game.active]; tag.lastChild.style.transform = `rotate(${q.a}rad)`;
+  const talk = game.bot?.speech || '', bub = $('bubble'); if (talk) bub.textContent = talk; bub.classList.toggle('on', !!talk); bub.classList.toggle('off', q.off);
+  if (talk) { const w = bub.offsetWidth / 2 + 14, h = bub.offsetHeight + 14; bub.style.transform = `translate(${clamp(q.x, w, innerWidth - w)}px,${clamp(q.y - (q.off || dist > 5 ? 30 : 6), h + 60, innerHeight - 150)}px) translate(-50%,-100%)`; }
 }
 function effects(list) {
   const sim = game.sim, me = game.player.pos;
@@ -172,8 +176,8 @@ function effects(list) {
     const pos = Array.isArray(e.pos) ? e.pos : null, d = pos ? Math.hypot(...pos.map((x, i) => x - me[i])) : 0; sound.play(e.type, Math.max(0, 1 - d / 22), e); const sh = view.shakers[e.p];
     if (e.type === 'land') { sh.bump(-Math.min(5, e.v * .32)); if (e.v > 7) for (let i = 0; i < 6; i++) view.grains.puff([pos[0], pos[1] + .1, pos[2]], [Math.sin(i) * 2.5, .5, Math.cos(i) * 2.5], .7, .45, '#efe9dc', .22); }
     if (e.type === 'jump') sh.bump(2.6); if (e.type === 'dash') sh.bump(-1.5);
-    if (e.type === 'die' && pos) { view.grains.burst(pos, e.p, 160, 6); for (let i = 0; i < 9; i++) view.grains.puff(pos, [Math.sin(i * .7) * 4, 2, Math.cos(i * .7) * 4], 1.3, .7, e.p ? '#6b5648' : '#ffffff', .4); if (!e.far) view.shake = .8; }
-    if (e.type === 'hurt') { if (!e.far) view.shake = .7; for (let i = 0; i < 6; i++) view.grains.puff(pos, [Math.sin(i) * 2, 3, Math.cos(i) * 2], 1, .7, '#ffd9c2', .35); }
+    if (e.type === 'die' && pos) { view.grains.burst(pos, e.p, 160, 6); for (let i = 0; i < 9; i++) view.grains.puff(pos, [Math.sin(i * .7) * 4, 2, Math.cos(i * .7) * 4], 1.3, .7, e.p ? '#6b5648' : '#ffffff', .4); if (e.p === game.active) view.shake = .8; }
+    if (e.type === 'hurt') { if (e.p === game.active) view.shake = .7; for (let i = 0; i < 6; i++) view.grains.puff(pos, [Math.sin(i) * 2, 3, Math.cos(i) * 2], 1, .7, '#ffd9c2', .35); }
     if (e.type === 'respawn') for (let i = 0; i < 8; i++) view.grains.puff(pos, [Math.sin(i * .8) * 3, 1, Math.cos(i * .8) * 3], .9, .5, '#fff6e2', .4);
     if (e.type === 'sneeze') { view.grains.burst(pos, 1, 90, 5); for (let i = 0; i < 8; i++) view.grains.puff(pos, [-6 - Math.random() * 4, Math.random() * 2, (Math.random() - .5) * 5], 1.6, .8, '#dfeef4', .4); }
     if (e.type === 'icebreak') { view.shake = .8; view.grains.burst(pos, 0, 420, 8); toast('Ice, broken'); }
@@ -194,7 +198,7 @@ function frame(hidden = false) {
   if (g === attract) { waveT -= dt; const i = emptyInput(); if (waveT < 0) { waveT = 4 + Math.random() * 4; attract.sim.players[Math.random() < .5 ? 0 : 1].in.emote = 1; } else attract.sim.players.forEach((p) => { p.in.emote = 0; }); attract.update(dt, attract.sim.players[0].in.emote ? { ...i, emote: 1 } : i); attract.takeEvents(); attract.sim.players.forEach((p) => { p.checkpoint = 0; }); }
   else { const paused = g.solo && screen !== 'play' && screen !== 'end'; if (!paused) { g.update(dt, input()); emote = 0; } if (!hidden) effects(g.takeEvents()); else if (g.events.length > 200) g.events.splice(0, 100); }
   if (hidden) return;
-  view.update(dt, g, clamp(g.acc / T.dt)); if (g === attract) titleCam(view.time); else { view.own = g.active; view.follow(dt, view.drawn[g.active], yaw, pitch); hud(dt); if (screen === 'play') sound.loops(g.sim, g.player.pos); }
+  view.update(dt, g, clamp(g.acc / T.dt)); if (g === attract) titleCam(view.time); else { view.own = g.active; if (!cfg.first && pitch > .95) pitch = Math.max(.95, pitch - dt * 3); view.follow(dt, view.drawn[g.active], yaw, pitch, cfg.first); hud(dt); if (screen === 'play') sound.loops(g.sim, g.player.pos); }
   if (!noDraw) view.render(); if (screen === 'play') view.adapt(dt);
 }
 const loop = () => { requestAnimationFrame(loop); if (!document.hidden) frame(); };

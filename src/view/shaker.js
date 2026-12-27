@@ -108,7 +108,7 @@ export class ShakerView {
     }
     // Face: blink, glance about, and screw the eyes up tight with every effort
     this.blink -= dt; if (this.blink < -.13) this.blink = 1.4 + Math.random() * 3.6; if (Math.random() < dt * .5) this.look = [(Math.random() - .5) * .03, (Math.random() - .5) * .02];
-    const squeeze = p.spraying || p.tumble > 0 || wave || p.invuln > 0 && p.hearts < 3 && p.tumble > 0, big = p.boosted > 0 || v[1] < -9, lid = this.blink < 0 ? Math.max(.08, Math.abs(this.blink + .065) / .065) : 1, z = big ? 1.18 : 1;
+    const squeeze = p.spraying || p.tumble > 0 || wave, big = p.boosted > 0 || v[1] < -9, lid = this.blink < 0 ? Math.max(.08, Math.abs(this.blink + .065) / .065) : 1, z = big ? 1.18 : 1;
     this.eyes.forEach(({ open, shut }) => { open.visible = !squeeze; shut.visible = squeeze; open.scale.set(z, z * lid, 1); open.position.x += (this.look[0] - open.position.x) * .2; open.position.y += (this.look[1] - open.position.y) * .2; });
     this.brows.forEach((b) => { b.position.y += (.135 + (big ? .03 : squeeze ? -.02 : 0) - b.position.y) * q; });
     const o = big || p.spraying || p.tumble > 0; this.oh.visible = o; this.smile.visible = !o; this.oh.scale.setScalar(p.spraying ? .85 + Math.sin(this.t * 30) * .12 : 1.1); this.oh.scale.z = .3; const sm = wave ? 1.35 : 1; this.smile.scale.set(sm, sm, .6);

@@ -4,7 +4,7 @@ import { makeSim, Bots } from './helpers.js';
 import { hoodPose } from '../src/levels/house/kitchen.js';
 
 test('two shakers can finish the whole kitchen with ordinary inputs and collect every artifact', async () => {
-  const sim = await makeSim(), b = new Bots(sim), S = sim.S, say = (m) => process.env.TRACE && console.log(sim.time.toFixed(1), m, sim.players.map((p) => p.pos.map((x) => +x.toFixed(1)) + ' h' + p.hearts).join(' | '));
+  const sim = await makeSim(), b = new Bots(sim), S = sim.S, say = (m) => process.env.TRACE && console.log(sim.time.toFixed(1), m, sim.players.map((p) => p.pos.map((x) => +x.toFixed(1))).join(' | '));
   b.tick(60); say('start');
   // rolling pin
   for (const k of [0, 1]) { b.go(k, -13.6, -16.2 - k); b.jumpTo(k, -11.2, -16.2 - k); } say('over the pin');
@@ -29,7 +29,7 @@ test('two shakers can finish the whole kitchen with ordinary inputs and collect 
   b.until(() => S.iceGone, 12, 'ice'); b.stop(0); b.stop(1); say('ice gone');
   // hob
   b.go(1, 9.9, -16); b.go(0, 10.35, -15.2); b.tick(30); b.go(1, 15.5, -16.75, { hop: true }); b.tick(30); say('trivet');
-  b.go(0, 21.2, -14.8); b.tick(20); b.go(1, 21, -16.6); say('over the hob'); assert.equal(sim.players[0].hearts, 3); assert.equal(sim.players[1].hearts, 3); b.tick(5); assert.equal(S.hobOff, 1);
+  b.go(0, 21.2, -14.8); b.tick(20); b.go(1, 21, -16.6); say('over the hob'); assert.ok(!b.events.some((e) => e[1] === 'hurt'), 'nobody burnt'); b.tick(5); assert.equal(S.hobOff, 1);
   // towers: Pepper works the pad, Salt climbs
   b.go(1, 21.3, -18.6); b.tick(100);
   b.go(1, 21.3, -16.6); b.tick(110); b.go(0, 22.5, -14.45, { tol: .3 }); b.go(1, 21.3, -18.6); b.tick(100); say('t0 up');

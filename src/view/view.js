@@ -79,7 +79,22 @@ export class View {
     const a = this.avg > 1 / 44 ? Math.max(.5, this.auto - .12) : this.avg < 1 / 57 ? Math.min(1, this.auto + .06) : this.auto; if (Math.abs(a - this.auto) > .01) { this.auto = a; this.resize(); }
   }
 
-  follow(dt, target, yaw, pitch) {
+  follow(dt, target, yaw, pitch, first = false) {
+    // C switches views: glide between "from behind" (0) and "through the shaker's eyes" (1)
+    this.eye = clamp((this.eye ?? +first) + (first ? dt : -dt) * 5.5); const own = this.shakers[this.own]; if (this.stand) this.stand.visible = false;
+    if (this.eye < 1) this.behind(dt, target, yaw, pitch); if (this.eye <= 0) return this.lens(52);
+    const cp = Math.cos(pitch), d = [Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp], p = this.sim.players[this.own], k = this.eye * this.eye * (3 - 2 * this.eye), sp = Math.hypot(p.vel[0], p.vel[2]);
+    this.bobT = (this.bobT || 0) + dt * sp * 2.6; this.bob = lerp(this.bob || 0, p.grounded ? Math.min(1, sp / 5) * .022 : 0, Math.min(1, dt * 9)); this.eyeY = this.eyeY === undefined || this.eye < 1 || Math.abs(target[1] - this.eyeY) > 1.5 ? target[1] : lerp(this.eyeY, target[1], Math.min(1, dt * 24));
+    this.shake = this.eye === 1 ? Math.max(0, this.shake - dt * 2.2) : this.shake; const s = this.shake * this.shake * .1, e = [target[0] + Math.sin(this.time * 61) * s, this.eyeY + .3 + Math.abs(Math.sin(this.bobT)) * this.bob + Math.sin(this.time * 53) * s, target[2]];
+    if (this.eye === 1) { this.camera.position.set(...e); this.camAt.set(target[0], target[1] + .62, target[2]); this.dist = 1.2; this.snapCam = false; } else { this.camera.position.lerp(tmp.set(...e), k); }
+    this.camera.lookAt(tmp.copy(this.camera.position).add(aim.set(...d).multiplyScalar(4).lerp(tmp2.copy(this.camAt).sub(this.camera.position), 1 - k))); this.lens(lerp(52, 74, k));
+    if (own && this.camera.position.distanceTo(tmp.set(...target)) < 1.25) { // hide our own glass, but keep its shadow on the ground
+      own.root.visible = false; if (!this.stand) { this.stand = new THREE.Mesh(new THREE.CylinderGeometry(.24, .34, 1.05, 24), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); this.stand.castShadow = true; this.scene.add(this.stand); } this.stand.visible = p.alive; this.stand.position.set(...target); this.stand.quaternion.set(...p.rot);
+    }
+    if (this.dof) this.dof.cocMaterial.focusDistance = lerp(this.dof.cocMaterial.focusDistance, 6, k);
+  }
+  lens(fov) { if (Math.abs(this.camera.fov - fov) > .01) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); } }
+  behind(dt, target, yaw, pitch) {
     const cp = Math.cos(pitch), dir = [Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp], at = [target[0], target[1] + .62, target[2]];
     const R = this.sim.R, f = R.QueryFilterFlags.EXCLUDE_DYNAMIC | R.QueryFilterFlags.EXCLUDE_SENSORS, own = new Set(this.sim.players.map((p) => p.collider.handle));
     const reach = (o, d, max) => this.sim.world.castShape({ x: o[0], y: o[1], z: o[2] }, { x: 0, y: 0, z: 0, w: 1 }, { x: d[0], y: d[1], z: d[2] }, this.ball ??= new R.Ball(.2), 0, max, true, f, undefined, undefined, undefined, (c) => !own.has(c.handle))?.time_of_impact ?? max;
@@ -108,7 +123,9 @@ export class View {
       return pos;
     });
     for (const x of this.arts) { const got = sim.S['art_' + x.a.id]; x.k = clamp(x.k + (got ? -dt * 2 : dt * 2)); x.g.visible = x.k > 0; x.g.scale.setScalar(x.k + (got ? (1 - x.k) * 1.4 * x.k : 0)); x.g.rotation.y = this.time * .8; x.g.position.y = x.a.pos[1] + Math.sin(this.time * 2) * .08 + (1 - x.k) * 1.2; x.halo.material.opacity = .4 + Math.sin(this.time * 3) * .12; }
-    this.levelUpdate(dt, this.time); this.grains.update(dt);
+    this.levelUpdate(dt, this.time);
+    const inside = this.eye > .5 && sim.players[this.own]; this.grains.eye = inside ? this.camera.position : null; if (inside) { const w = this.drawn[this.own], a = inside.aim; inside.tipPos = [w[0] + a[0] * .5, w[1] + .02 + a[1] * .5, w[2] + a[2] * .5]; }
+    this.grains.update(dt);
   }
   render() {
     const f = this.camAt; this.sun.target.position.copy(f); this.sun.position.copy(f).addScaledVector(SUN, 60);
@@ -119,7 +136,7 @@ export class View {
   /** Where a world point lands on screen, clamped to the edges. */
   project(p) { const v = tmp.set(...p).project(this.camera), behind = v.z > 1; let x = v.x, y = v.y; if (behind) { x = -x; y = -y; } const off = behind || Math.abs(x) > .92 || Math.abs(y) > .86; if (off) { const m = Math.max(Math.abs(x) / .92, Math.abs(y) / .86, .001); x /= m; y /= m; } return { x: (x * .5 + .5) * innerWidth, y: (-y * .5 + .5) * innerHeight, off, a: Math.atan2(-y, x) }; }
 }
-const tmp = new THREE.Vector3(); let _h; const haloTex = () => { if (_h) return _h; const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), d = g.createRadialGradient(64, 64, 0, 64, 64, 64); d.addColorStop(0, 'rgba(255,255,255,.7)'); d.addColorStop(.3, 'rgba(255,255,255,.18)'); d.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = d; g.fillRect(0, 0, 128, 128); return (_h = new THREE.CanvasTexture(c)); };
+const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), aim = new THREE.Vector3(); let _h; const haloTex = () => { if (_h) return _h; const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), d = g.createRadialGradient(64, 64, 0, 64, 64, 64); d.addColorStop(0, 'rgba(255,255,255,.7)'); d.addColorStop(.3, 'rgba(255,255,255,.18)'); d.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = d; g.fillRect(0, 0, 128, 128); return (_h = new THREE.CanvasTexture(c)); };
 
 let _w; const weave = () => { // chunky woven wool, for the rug
   if (_w) return _w; const n = 256, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); g.fillStyle = '#8d867a'; g.fillRect(0, 0, n, n);
