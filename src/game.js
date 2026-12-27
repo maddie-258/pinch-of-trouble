@@ -17,6 +17,7 @@ export class Game {
     if (o.resume) this.restore(o.resume);
     this.bot = this.solo && o.brain ? new Bot(this.sim, 1 - o.me, o.brain) : null;
     this.guide = o.Guide ? new o.Guide(this.sim, o.me, this.solo) : null;
+    if (this.bot) this.bot.guide = this.guide; // it reads your on-screen guide, so it can tell you what to do
     this.arts = Object.fromEntries(this.sim.artifacts.map((a) => [a.id, this.sim.S['art_' + a.id]]));
     if (this.net) { this.onFast = (m) => this.fast(m); this.onMsg = (m) => this.msg(m); this.net.on('fast', (m) => this.onFast?.(m)); this.net.on('msg', (m) => this.onMsg?.(m)); }
   }

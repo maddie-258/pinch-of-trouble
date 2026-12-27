@@ -52,7 +52,7 @@ export default {
     Object.assign(sim.S, { water: 0, ice: 1, iceGone: 0, chill: 1, heatL: 1, heatR: 1, hobOff: 0, breadDoor: 0, bread: 0, board: 0, boardOut: 0,
       t0: 0, t1: 1, t2: 0, onShelf: 0, both_up: 0, basket: 1, hood: 0, hoodDone: 0, grams: 0, salt: 0, feet: 0, match: 0, drawers: 0, open: 0, exit: 0, done: 0, vac: 0,
       ...Object.fromEntries(Object.keys(BUTTONS).map((k) => ['b_' + k, 0])), pad0: 0, pad1: 0 });
-    sim.waters = [{ box: [-4.5, 6, -18.6, 3.5, 9.4, -13.9], level: (s) => 6.4 + s.S.water * 2.35, flow: (s) => (s.S.water > 0.3 ? [1.5, 0, 0] : null) }];
+    sim.waters = [{ box: [-4.5, 6, -18.6, 3.5, 9.4, -13.9], level: (s) => 6.4 + s.S.water * 2.35, flow: (s) => (s.S.water > 0.9 && s.afloat ? [1.5, 0, 0] : null) }];
     sim.handles = [-1, 1].map((sx) => ({ id: sx < 0 ? 'doorL' : 'doorR', r: 1.5, enabled: (s) => !s.S.done, at: (s) => [sx * (0.8 + s.S.exit * 5), 0.7, 19.4] }));
     sim.offT = 0; sim.retT = 0;
     // Hanging pans over the hood's path: real pendulums on ball joints.
@@ -138,6 +138,11 @@ export default {
     const S = sim.S, M = sim.movers, at = (n, dx, dy, dz, q) => M[n] && M[n].set(add(M[n].home, [dx, dy, dz]), q);
     at('bread_door', 0, -smooth(S.breadDoor) * 3.45, 0);
     at('sink_board', 0, 0, 0); if (M.sink_board) M.sink_board.set(add(M.sink_board.home, [-smooth(S.boardOut) * 8, 0, 0]));
+    // The sponge waits at the near side while the sink fills, and floats back there when nobody is on it
+    const sp = sim.prop('sponge'); if (sp && S.water > 0.02 && !S.board) {
+      const q = sp.pos, on = sim.players.some((p) => p.alive && Math.abs(p.feet[0] - q[0]) < 1.6 && Math.abs(p.feet[2] - q[2]) < 1.2 && p.feet[1] > q[1] - 0.2 && p.feet[1] < q[1] + 1.8); sim.afloat = on && S.water > 0.9;
+      if (!sim.afloat) { const v = sp.body.linvel(), k = on ? 26 : 9; sp.body.applyImpulse({ x: (clamp(sp.home[0] - q[0], -1.5, 1.5) * k - v.x * 9) * dt, y: 0, z: (clamp(sp.home[2] - q[2], -1.5, 1.5) * k - v.z * 9) * dt }, true); }
+    }
     if (M.ice) M.ice.enable(!S.iceGone);
     for (let i = 0; i < 3; i++) at('tower' + i, 0, smooth(S['t' + i]) * [1.55, 3.1, 4.65][i], 0);
     at('basket', 0, -smooth(1 - S.basket) * 5.45, 0);

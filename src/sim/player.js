@@ -106,7 +106,7 @@ export class Player {
         this.collider.setEnabled(true); b.setGravityScale(1, true);
         this.invuln = 1; this.tumble = 0; this.wet = 0;
         const c = sim.level.checkpoints[this.checkpoint];
-        this.teleport(add(c.spawn, [this.index ? 0.45 : -0.45, T.ride, 0]), c.yaw || 0);
+        this.teleport(this.back ? add(this.back, [0, T.ride + .1, 0]) : add(c.spawn, [this.index ? 0.45 : -0.45, T.ride, 0]), c.yaw || 0); this.back = null;
         sim.emit('respawn', { p: this.index, pos: this.pos });
       }
       return;

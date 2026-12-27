@@ -29,11 +29,14 @@ export class Bot {
     const o = this.out = { ...emptyInput(), aim: this.me.in.aim || [0, 0, 1] }, me = this.me; this.dt = dt; this.time += dt; this.said = ''; this.want = false; this.wait += dt;
     if (!me.alive) { this.hop = this.route = null; this.mem = {}; this.stuck = 0; this.mark = null; return o; }
     if (this.human.grounded && this.human.alive) this.lastHuman = this.human.feet;
-    if (this.human.emoteT > 1.5) this.call = 7; this.call = Math.max(0, this.call - dt);
+    if (this.human.emoteT > 1.5 && !this.hailed) { this.hailed = true; this.lift = this.call > 0; this.call = 8; } if (this.human.emoteT < 1) this.hailed = false; this.call = Math.max(0, this.call - dt); // F: come here. F again: lift me
     // How long has the player been standing about? Then we take the lead and speak up sooner
     const hv = this.human.vel; this.patience = Math.hypot(hv[0], hv[2]) > 1 || this.human.spraying || !this.human.alive ? 0 : this.patience + dt;
     this.speedNow = Math.hypot(me.vel[0], me.vel[2]);
-    if (this.hop) this.runHop(); else if (!this.climbOff()) this.brain.think(this);
+    if (this.hop) this.runHop(); else if (!this.climbOff() && !this.offMap()) this.brain.think(this);
+    if (this.patience > 7 && !this.hop) this.explain();
+    // The player is told to wait for us, yet we have nothing to say: whatever we are doing is not working, so start afresh beside them
+    if (this.held('mute', !!this.guide?.now?.wait && !this.said && !me.held && this.human.grounded) > 8) { this.held('mute', false); this.rejoin(); }
     if (!o.mx && !o.mz && !o.spray && o.look === undefined) { const h = sub(this.human.pos, me.pos); if (Math.hypot(h[0], h[2]) < 14) o.look = Math.atan2(h[0], h[2]); }
     if (this.said !== this.text) { this.text = this.said; this.textT = 0; } else this.textT += dt;
     this.watchdog(dt); return o;
@@ -43,6 +46,21 @@ export class Bot {
     const me = this.me, h = this.human; if (!me.grounded || me.groundBody?.handle !== h.body.handle) { this.off = null; return false; }
     if (!this.off) { const p = h.feet, a0 = Math.atan2(me.pos[0] - p[0], me.pos[2] - p[2]); this.off = [0, 1, -1, 2, -2, 3, -3, 4].map((k) => a0 + k * .785).map((a) => [Math.sin(a), Math.cos(a)]).find((d) => this.floor(p[0] + d[0] * 1.2, p[2] + d[1] * 1.2, p[1]) !== null && this.ray([p[0], p[1] + .5, p[2]], [d[0], 0, d[1]], 1.4) === null) || [Math.sin(a0), Math.cos(a0)]; }
     this.out.mx = this.off[0]; this.out.mz = this.off[1]; return true;
+  }
+  /** Up on something that is no part of any plan? Say so and get down. If there is no way down, reappear beside the player. */
+  offMap() {
+    const me = this.me; if (this.time > (this.offT || 0)) { this.offT = this.time + .2; this.lostHere = me.grounded && !this.brain.busy?.(this) && !this.nearest(me.feet); }
+    const t = this.held('off', !!this.lostHere); if (t < .5) return false; if (t > 5) { this.rejoin(); return true; } this.say('Oops, wrong place. Coming down!'); this.want = true; this.comeDown(); return true;
+  }
+  /** Tell the player what their screen guide says they should do, and look that way. */
+  explain() {
+    const g = this.guide?.now; if (!g?.tip || g.lost) return false; const mine = ['Salt', 'Pepper'][this.index]; if (g.tip.includes(mine) || g.wait) return false;
+    this.said = g.tip; const o = this.out, at = g.look || g.at; if (at && !o.mx && !o.mz && !o.spray) this.point(at); return true;
+  }
+  /** Vanish in a puff and turn up next to the player, or at their checkpoint if there is no safe floor beside them. */
+  rejoin() {
+    const h = this.human, f = h.feet; let spot = null; if (h.alive && h.grounded && (this.brain.safe?.(this.sim, h) ?? true)) for (let k = 0; k < 8 && !spot; k++) { const a = h.yaw + 2.4 + k * .785, d = [Math.sin(a), 0, Math.cos(a)], y = this.floor(f[0] + d[0] * 1.15, f[2] + d[2] * 1.15, f[1]); if (y !== null && Math.abs(y - f[1]) < .3 && this.walkable(f, [f[0] + d[0] * 1.5, y, f[2] + d[2] * 1.5])) spot = [f[0] + d[0] * 1.15, y, f[2] + d[2] * 1.15]; }
+    this.me.checkpoint = h.checkpoint; this.me.back = spot; this.lost(true);
   }
   /** Turn towards something, to show where to go. */
   point(at) { const p = this.me.pos; this.out.look = Math.atan2(at[0] - p[0], at[2] - p[2]); }
@@ -106,7 +124,7 @@ export class Bot {
     const m = this.nodes[r.at]; this.steer(m[0], m[2]); return false;
   }
   /** Standing on something that is not on the map, like the rolling pin: hop down to the closest place that is. */
-  comeDown() { const f = this.me.feet; let best = null, bd = 5; for (const id in this.nodes) { const n = this.nodes[id], d = flat(n, f), drop = f[1] - n[1]; if (drop > -.3 && drop < 3 && d < bd) { bd = d; best = n; } } if (best) this.steer(best[0], best[2], { bold: true }); }
+  comeDown() { const f = this.me.feet; let best = null, bd = 9; for (const id in this.nodes) { const n = this.nodes[id], d = flat(n, f), drop = f[1] - n[1]; if (drop > -.3 && drop < 5.4 && d + drop < bd) { bd = d; best = n; } } if (best) this.steer(best[0], best[2], { bold: true }); }
   /** Keep the human company without crowding them. */
   near(dist = 1.7) {
     const t = this.lastHuman; if (!t) return false; const f = this.me.feet, d = flat(t, f), same = Math.abs(t[1] - f[1]) < .8;
@@ -136,8 +154,8 @@ export class Bot {
     const p = this.me.pos; if (!this.mark || len(sub(p, this.mark)) > 1.2 || !this.want && !this.hop) { this.mark = p; this.stuck = 0; } else this.stuck += dt;
     const n = Math.floor(this.stuck / 1.3); if (this.stuck === 0) this.tries = 0; // getting nowhere: think again, then back off and take a run at it, then give up quickly
     if (n > this.tries) { this.tries = n; this.route = this.hop = null; if (n > 1) delete this.mem.job; if (n > 1 && this.me.grounded) { const a = this.me.yaw + 2.2 + n, f = this.me.feet, to = [f[0] + Math.sin(a), f[1], f[2] + Math.cos(a)]; if (this.floor(to[0], to[2], f[1]) !== null) this.hopTo(to); } }
-    if (this.stuck > 6) this.lost();
+    if (this.stuck > 6) this.rejoin();
   }
-  lost() { const me = this.me; me.checkpoint = Math.max(me.checkpoint, this.human.checkpoint); me.invuln = 0; me.die('lost'); this.stuck = 0; this.timers = {}; this.lostCount = (this.lostCount || 0) + 1; }
+  lost(placed = false) { const me = this.me; if (!placed) me.checkpoint = Math.max(me.checkpoint, this.human.checkpoint); me.invuln = 0; me.die('lost'); this.stuck = 0; this.timers = {}; this.lostCount = (this.lostCount || 0) + 1; }
 }
 export { flat };

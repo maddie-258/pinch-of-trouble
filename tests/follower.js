@@ -7,17 +7,18 @@ import { makeSim } from './helpers.js';
 export const rng = (s) => () => (s = Math.imul(s ^ s >>> 15, 2246822519) + 0x9e3779b9 | 0, (s >>> 0) / 4294967296);
 export class Follower {
   /** @param how { slow: reaction time in s, idle: chance per second of standing still, wander: chance per second of walking off, deaf: chance per second of doing the wrong thing } */
-  constructor(sim, me, solo, how = {}, seed = 1) { this.sim = sim; this.me = me; this.how = how; this.r = rng(seed); this.guide = new Guide(sim, me, solo); this.legs = new Bot(sim, me, { nodes: brain.nodes, links: brain.links, think: (b) => this.act(b) }); this.pause = 0; this.stray = 0; this.log = []; this.rT = 0; }
+  constructor(sim, me, solo, how = {}, seed = 1) { this.sim = sim; this.me = me; this.how = how; this.r = rng(seed); this.guide = new Guide(sim, me, solo); this.legs = new Bot(sim, me, { nodes: brain.nodes, links: brain.links, busy: () => true, think: (b) => this.act(b) }); this.pause = 0; this.stray = 0; this.log = []; this.rT = 0; }
   think(dt) {
     const g = this.guide.update(dt), key = `${g.goal} | ${g.tip} [${g.keys}]`; if (this.log.at(-1)?.[1] !== key) this.log.push([+this.sim.time.toFixed(1), key]);
     if (g !== this.seen) { (this.queue ??= []).push([this.sim.time + (this.how.slow || .15), g]); this.seen = g; } while (this.queue.length && this.queue[0][0] <= this.sim.time) this.see = this.queue.shift()[1];
     const p = this.sim.players[this.me], h = this.how; if (!p.alive) { this.queue = []; this.see = null; } if (this.pause <= 0 && this.stray <= 0) { if (this.r() < (h.idle || 0) * dt) this.pause = 3 + this.r() * 9; else if (this.r() < (h.wander || 0) * dt) { this.stray = 1 + this.r() * 3; this.dir = this.r() * 6.28; this.wild = this.r() < .5; } } this.pause -= dt; this.stray -= dt;
     if (g.lost || g.stuck) { this.rT += dt; if (this.rT > 1.5) { this.rT = 0; this.resets = (this.resets || 0) + 1; p.invuln = 0; p.die('stuck'); } } else this.rT = 0;
-    this.legs.tries = 0; this.legs.stuck = 0; return this.legs.think(dt); // a person never gives up and restarts by themselves
+    this.legs.tries = 0; this.legs.patience = 0; this.legs.stuck = 0; return this.legs.think(dt); // a person never gives up and restarts by themselves
   }
   act(b) {
     const now = this.guide.now, g = this.see && now && now.tip === this.see.tip ? now : this.see, o = b.out, f = b.me.feet; if (!g || this.pause > 0) return; if (this.stray > 0) { b.steer(f[0] + Math.sin(this.dir) * 3, f[2] + Math.cos(this.dir) * 3, { bold: this.wild }); o.spray = this.wild; o.jump = this.r() < .1; return; }
-    const key = (k) => g.keys.includes(k); if (g.look) { o.aim = g.look.map((v, i) => v - b.me.nozzle[i]); o.look = Math.atan2(g.look[0] - f[0], g.look[2] - f[2]); }
+    const key = (k) => g.keys.includes(k); if (key('Shift') && g !== now) { o.spray = true; if (g.look) o.aim = g.look.map((v, i) => v - b.me.nozzle[i]); return; } // still doing the last thing until the new tip sinks in
+    if (g.look) { o.aim = g.look.map((v, i) => v - b.me.nozzle[i]); o.look = Math.atan2(g.look[0] - f[0], g.look[2] - f[2]); }
     if (key('Space') && b.me.grounded) { if (this.jumped === g && this.sim.time - this.jt < .6) return; this.jumped = g; this.jt = this.sim.time; return b.hopTo(g.at, { dash: g.dash ? 3 : 0 }); }
     if (g.carry) { o.grab = true; b.steer(g.at[0], g.at[2], { bold: true, stop: .15 }); return; } if (g.let) return; if (g.grab) { o.grab = true; b.steer(g.at[0], g.at[2], { bold: true }); return; }
     if (g.hold) { o.grab = flat(f, g.at) < 1.3; b.steer(g.at[0], g.at[2], { hop: false }); return; }

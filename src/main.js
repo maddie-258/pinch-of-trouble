@@ -133,7 +133,7 @@ $('bContinue').onclick = () => { closeNet(); begin({ me: 0, resume: loadSave() }
 const lock = () => { const p = $('view').requestPointerLock?.(); p?.catch?.(() => {}); };
 function play() { show('play'); lock(); }
 const intro = () => toast('The electric grinders arrive today', 'Which makes you two yesterday’s news. Time to go.');
-const partnerNote = () => { if (game?.solo) toast(`Your partner is ${NAME[1 - game.active]}`, 'It plays by itself and does the half you leave open. Press F to call it over for a lift, or Tab to swap shakers.'); };
+const partnerNote = () => { if (game?.solo) toast(`Your partner is ${NAME[1 - game.active]}`, 'Stuck? Press F and it comes to you and tells you what to do. Press F again for a lift. Tab swaps shakers.'); };
 function quit() { game?.end(); game = null; closeNet(); startAttract(); show('title'); }
 $('bResume').onclick = play; $('bQuit').onclick = $('bLostQuit').onclick = $('bEndQuit').onclick = quit; $('bEndShelf').onclick = () => show('shelf');
 const goBack = () => { const p = game?.player; if (p?.alive) { p.invuln = 0; p.die('stuck'); } };

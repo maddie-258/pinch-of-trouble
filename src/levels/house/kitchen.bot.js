@@ -9,7 +9,7 @@ const nodes = {
   c0: [-5.4, C, -16.9], c1: [-5.1, C, -19.25], tap: [-3.3, C, -19.25], c2: [-5.2, C, -15.9], sf: [-2.5, 6.4, -14.6], cad: [-3.93, 7.7, -14.45], c3: [-5.1, C, -14.6], soap: [-.6, 13.2, -19.25], rl: [2, C, -19.3], rl2: [4.2, C, -19.2],
   d0: [5, C, -18.2], d2: [5, C, -15.9], d3: [5.4, C, -15.4], nose: [4.6, C, -18.4], e0: [9.95, C, -16.2], ha: [10.35, C, -15.2], ej: [10.75, C, -16.8],
   hb: [15.5, C + .22, -16.75], hj: [15.85, C + .22, -16.4], f0: [21.1, C, -16.4], hc: [21, C, -14.8], tp: [21.3, C, -18.6], tpo: [22.55, C, -18.4], t0w: [21.25, C, -14.45], bk0: [21.6, C, -15], bke: [23.4, C, -16.9], bk: [21.5, C + .06, -16.5],
-  bkT: [21.5, SHELF - .1, -16.5], s0: [22.6, SHELF, -18.7], s1: [24.9, SHELF, -18.7], sw: [23.4, SHELF, -18.7], go: [24.6, 18.4, -18.9], can: [21, 15.7, -18.7], hd: [18.4, 17, -17.6],
+  bkT: [21.5, SHELF - .1, -16.5], s0: [22.6, SHELF, -18.7], s1: [24.9, SHELF, -18.7], sw: [23.4, SHELF, -18.7], go: [24.6, 18.4, -18.9], can: [21, 15.7, -18.7], hd: [18.4, 17, -17.6], hm: [15.5, 17, -15], hw: [12.4, 17, -15.1], hn: [12.4, 17, -19.1],
   hi: [6, 12.1, 1.8], i0: [4, ISLAND, 1.5], i1: [.2, ISLAND, 2.4], i2: [-.6, ISLAND, 5.2], i3: [-8.1, ISLAND, 5.2], q0: [-8.1, 7.2, 7.6], q1: [-5.5, 5.2, 7.6], q2: [-2.9, 3.2, 7.6], q3: [-.3, 1.5, 7.6], fl: [.5, 0, 11], dl: [-.9, 0, 18.5], dr: [.9, 0, 18.5],
 };
 const links = [
@@ -18,7 +18,7 @@ const links = [
   ['d2', 'd0', 'walk'], ['d2', 'd3', 'walk'], ['d0', 'nose', 'walk'], ['d2', 'nose', 'walk'], ['d2', 'e0', 'walk', (s) => s.iceGone], ['e0', 'ha', 'walk'], ['e0', 'ej', 'walk'], ['ha', 'ej', 'walk'],
   ['e0', 'hb', 'walk', (s) => s.heatL < .3], ['ha', 'hb', 'walk', (s) => s.heatL < .3], ['ej', 'hb', 'jump', null, { dash: 3, cost: 9 }], ['hb', 'hj', 'walk'], ['hj', 'f0', 'jump', null, { dash: 3, cost: 9 }],
   ['hb', 'f0', 'walk', (s) => s.heatR < .3], ['hb', 'hc', 'walk', (s) => s.heatR < .3], ['f0', 'hc', 'walk'], ['f0', 'tpo', 'walk'], ['tpo', 'tp', 'walk'], ['f0', 't0w', 'walk'], ['hc', 't0w', 'walk'], ['tpo', 'bke', 'walk'], ['bke', 'bk0', 'walk'], ['f0', 'bk0', 'walk'], ['hc', 'bk0', 'walk'],
-  ['bk0', 'bk', 'walk', (s) => s.basket < .05], ['bkT', 's0', 'walk', (s) => s.basket > .97], ['s0', 'sw', 'walk'], ['sw', 's1', 'walk'], ['go', 'sw', 'drop'], ['s0', 'can', 'jump'], ['can', 's0', 'drop'], ['can', 'hd', 'jump', off], ['hd', 'can', 'drop', off],
+  ['bk0', 'bk', 'walk', (s) => s.basket < .05], ['bkT', 's0', 'walk', (s) => s.basket > .97], ['s0', 'sw', 'walk'], ['sw', 's1', 'walk'], ['go', 's0', 'drop'], ['s0', 'can', 'jump'], ['can', 's0', 'drop'], ['can', 'hd', 'jump', off], ['hd', 'can', 'drop', off], ['hd', 'hm', 'walk', off], ['hm', 'hw', 'walk', off], ['hw', 'hn', 'walk', off],
   ['hi', 'i0', 'drop', (s) => s.hoodDone], ['i0', 'i1', 'walk'], ['i0', 'i2', 'walk'], ['i1', 'i2', 'walk'], ['i2', 'i3', 'walk'], ['i3', 'q0', 'drop', stairs], ['q0', 'q1', 'drop', stairs], ['q1', 'q2', 'drop', stairs], ['q2', 'q3', 'drop', stairs], ['q3', 'fl', 'drop'], ['fl', 'dl', 'walk'], ['fl', 'dr', 'walk'], ['dl', 'dr', 'walk'],
 ];
 
@@ -60,6 +60,11 @@ export default {
   nodes, links,
   danger: (sim, x, z, y) => z < -13.4 && z > -20 && Math.abs(y - C) < .1 && (x > 10.95 && x < 15 && sim.S.heatL > .3 || x > 16 && x < 20.05 && sim.S.heatR > .3),
 
+  /** Places that belong to a job although no path leads there. */
+  busy(b) { const S = b.sim.S, f = b.me.feet, z = zone(b.sim, f, b.mem.z), sp = b.sim.prop('sponge').pos; return z === 'hood' && (S.hood > 0 || S.hoodDone) || z === 'stairs' || b.me.boosted > 0 || !!b.mem.fly || onTower(b.sim, b.me) >= 0 || Math.abs(f[0] - 21.5) < 1 && Math.abs(f[2] + 16.5) < .85 && f[1] < 15.2 || z === 'sink' && !S.board && Math.abs(f[0] - sp[0]) < 1.6 && Math.abs(f[2] - sp[2]) < 1.2 || z === 'island' && !S.open && f[0] < -1.5 && f[1] < 10.4 || z === 'floor' && S.hoodDone; },
+  /** Is the player somewhere a partner can pop up beside them? */
+  safe(sim, p) { return !['sink', 'soap', 'top', 'hobL', 'hobM', 'hobR', 'hood', 'stairs'].includes(zone(sim, p.feet)) && onTower(sim, p) < 0 && p.feet[1] < 15; },
+
   think(b) {
     const sim = b.sim, S = sim.S, me = b.me, hu = b.human, m = b.mem, salt = b.index === 0;
     if (me.grounded || !m.z) m.z = zone(sim, me.feet, m.z); if (hu.grounded || !m.hz) m.hz = zone(sim, hu.feet, m.hz);
@@ -70,22 +75,27 @@ export default {
     if (m.fly) { if (me.feet[1] > m.fly.to[1] + .12) b.steer(m.fly.to[0], m.fly.to[2], { bold: true }); if (me.grounded && b.held('landed', true) > .15) { m.fly = null; b.held('landed', false); } if (!me.grounded) b.held('landed', false); return; }
     if (m.boost?.t > 0) { b.say('Up you go!'); return void b.boost(); } // finish what we started
     // F calls us over for a lift, anywhere
-    if (b.call > 0 && z === h && !(S.hood > 0 && !S.hoodDone)) { b.say('Up you go!'); return void b.boost(); }
+    if (b.call > 0 && !(S.hood > 0 && !S.hoodDone) && !this.apart(S, z, h)) {
+      if (flat(hf, me.feet) > 1.9 || Math.abs(hf[1] - me.feet[1]) > .8) { b.say('Coming!'); b.call = Math.max(b.call, 5); if (b.held('fetch', true) > 3.5 && hu.grounded) return void b.rejoin(); return void b.near(1.1); }
+      b.held('fetch', false); if (b.lift || LEDGES.some((l) => l.when(S) && sim.inBox(hf, l.from))) { b.say('Up you go!'); return void b.boost(); } if (b.explain()) return;
+    } else b.held('fetch', false);
+    // Up where we cannot help? Back to the player
+    if (b.held('astray', !S.hoodDone && ((z === 'shelf' || z === 'hood') && !S.hobOff || !S.iceGone && zr > rank.gap && z !== 'shelf' && z !== 'hood' || !S.bread && zr > rank.top && hr <= rank.top)) > 1) { b.say('Wrong shelf! Coming back to you'); if (b.held('astray', true) > 2.2) b.rejoin(); return; }
     if (z !== 'floor' && z !== 'stairs' && me.grounded && me.feet[1] < 5.5 && !S.hoodDone) return void b.lost(); // fell off the counter
     // Someone got far ahead and there is no way to follow: catch up
     if (b.held('behind', hr >= rank.island && zr < rank.hood || hr >= rank.ice && zr < rank.left || hr > rank.gap && zr < rank.gap && !S.iceGone) > 3) return void b.lost();
 
     const go = (n) => b.goto(n), follow = () => b.near();
     switch (z) {
-      case 'start': if (hr > zr || hf[0] > -13 || b.patience > 5) return void go('b0'); return void follow();
+      case 'start': if (hr > zr || hf[0] > -13 || b.patience > 4 || S.bread) return void go('b0'); return void follow();
       case 'bin':
-        if (S.breadDoor > .95) return void (h === 'tunnel' || hr >= rank.left || h === 'top' ? go('c0') : follow());
+        if (S.bread) { if (hr < rank.tunnel) b.say('The door is open! Walk through the bread bin'); return void (S.breadDoor > .95 && (hr >= rank.tunnel || h === 'top' || b.patience > 2.5 || m.lead) ? (m.lead = true, go('c0')) : follow()); }
         if (h === 'top') { b.say(S.bread ? '' : 'Walk onto the glowing pad!'); return void go('b1'); }
         if (h !== 'bin') { if (go('b0')) b.point(nodes.a1); return void b.say('Over here! Walk with W, and press Space to jump over the rolling pin'); }
         if (S.bread) return;
         b.say(hf[0] > -11.3 ? 'Hold still, I\'ll spray you up!' : 'Stand on the mark by the bread bin and I\'ll spray you up'); return void (hf[0] > -11.6 ? b.boost([X, 0, 0]) : follow());
-      case 'top': if (!S.bread) { b.say('I\'ll get the pad'); return void go('bt'); } if (S.breadDoor > .9) go(hr >= rank.tunnel ? 'c0' : 'bt'); return;
-      case 'tunnel': return void go(hr >= rank.tunnel ? 'c0' : 'b1');
+      case 'top': if (!S.bread) { b.say('I\'ll get the pad'); return void go('bt'); } if (hr < rank.top) { b.say('The door is open! Walk through the bread bin'); return void (S.breadDoor > .5 && go('b0')); } if (S.breadDoor > .9) go(hr >= rank.tunnel ? 'c0' : 'b0'); return;
+      case 'tunnel': return void go(hr >= rank.tunnel || m.lead ? 'c0' : 'b1');
       case 'left': case 'soap': case 'sink': return this.sink(b, z, h, hr, on);
       case 'ice':
         if (!S.board) { b.say('Got the pad!'); return void go('d0'); }
@@ -104,24 +114,29 @@ export default {
     }
   },
 
+  /** Two halves of one job in different places: stay at our end and just talk. */
+  apart: (S, z, h) => !S.board && [z, h].every((k) => ['left', 'sink', 'soap', 'ice'].includes(k)) && z !== h || !S.hobOff && [z, h].every((k) => /^hob|tower/.test(k)) && z !== h || S.hobOff && !S.hoodDone && (z === 'shelf' || z === 'hood') && h === 'tower' || h === 'shelf' && z === 'tower' || z === 'tower' && h === 'tower' && !S.both_up,
+
   // One holds the tap, the other rides the sponge
   sink(b, z, h, hr, on) {
     const S = b.sim.S, me = b.me, hu = b.human, hf = hu.feet, sp = b.sim.prop('sponge').pos, raft = Math.abs(me.feet[0] - sp[0]) < 1.5 && Math.abs(me.feet[2] - sp[2]) < 1.1 && Math.abs(me.feet[1] - sp[1] - .3) < .5;
     if (z === 'soap') return void b.goto(hr > rank.sink ? 'rl' : 'tap'); // the artifact is ours by now
     if (z === 'sink') {
       if (!S.board && h === 'sink' && me.feet[1] < 8.6 && S.water < .5 && b.held('bothDown', hf[1] < 8.6) > 1.5) { b.say('I\'ll climb out and fill the sink'); return void b.goto('c3'); } // someone has to work the tap
+      if (!S.board && h === 'left' && !on(hu, 'tap') && b.held('noTap', true) > (!S.art_watch && hf[0] > -2.9 && hf[2] < -18.5 ? .5 : 5) && S.water < .05) { b.say('I\'ll climb out and work the tap. You ride the sponge'); return void (raft && me.grounded ? b.hopTo(nodes.cad) : b.nearest(me.feet) ? b.goto('c3') : b.comeDown()); } if (on(hu, 'tap') || h !== 'left') b.held('noTap', false);
       if (raft && !S.board) {
         if (S.water < .95) { b.say(on(hu, 'tap') ? 'Keep holding it!' : 'Hold the tap pad to float me up'); return void b.steer(sp[0] + .1, sp[2], { bold: true, hop: false }); }
         b.say('Row, row, row!'); b.out.aim = [-1, 0, 0]; b.out.spray = true; b.steer(sp[0] + .3, sp[2], { bold: true, hop: false }); if (sp[0] > 1.7 && me.grounded) b.hopTo([4.6, C, -16.3], { dash: 8 }); return;
       }
+      if (S.board && me.feet[1] < 8.6) { b.held('inSink', true) > 9 ? b.rejoin() : S.water < .05 && (b.nearest(me.feet) ? b.goto('c3') : b.comeDown()); return; } b.held('inSink', false);
       if (me.feet[1] > 8.6) return void b.goto(me.feet[2] < -18.5 ? 'd0' : hr >= rank.ice ? 'd2' : 'c2');
       if (me.grounded && Math.abs(me.feet[0] - sp[0]) < 2 && Math.abs(me.feet[2] - sp[2]) < 1.8) return void b.hopTo([sp[0], sp[1] + .3, sp[2]]); return void b.steer(sp[0], sp[2], { bold: true });
     }
-    if (hr < rank.left) return void b.goto('c0');
+    if (hr < rank.left) { b.say('This way! Walk through the bread bin'); return void b.goto('c0'); }
     if (S.board) return void (S.boardOut > .98 ? (hr > rank.soap ? b.goto('d2') : b.near()) : b.goto('c2'));
     if (h === 'soap') return;
     if (!S.art_watch && hf[0] > -2.75 && hf[0] < -1.7 && hf[2] < -18.5) { b.say('Something shiny up there. Hold still!'); return void b.boost([X, 0, 0]); }
-    const theirs = b.yields('tap', BUTTONS.tap.pos), holding = on(hu, 'tap');
+    const holding = on(hu, 'tap'), theirs = holding && b.yields('tap', BUTTONS.tap.pos);
     if (h === 'left' && (holding && b.held('tapHeld', holding) > 1 || theirs || b.mem.ride)) {
       b.mem.ride = b.held('rideOff', !holding && !theirs) < 6; const ready = sp[0] > -3.4 && sp[0] < -1.5, low = S.water < .5;
       b.say(ready ? 'Hold the tap. I\'ll ride the sponge' : 'Step off the tap so the sponge comes back'); if (b.goto('c2', .25) && ready && holding && b.me.grounded) b.hopTo([sp[0], sp[1] + .3, sp[2]], { jump: !low, drop: low }); return;
@@ -158,9 +173,10 @@ export default {
   // Whoever is on the pad makes the sockets leapfrog for the other
   towers(b, on) {
     const sim = b.sim, S = sim.S, me = b.me, hu = b.human, mine = onTower(sim, me), i = onTower(sim, hu), m = b.mem, pad = on(hu, 'tower');
+    const high = (k) => k >= 0 && top(sim, k) > C + .4, going = mine >= 0 && (high(mine) && !high(i)); // if we are both climbing nobody works the pad, so we give way
     if (mine < 0 && me.feet[1] > C + .6 && me.grounded) return void b.steer(21.2, -15, { bold: true });
     if (pad && i < 0) m.climbT = b.time; const sticky = m.climb && b.time - m.climbT < 25;
-    if (m.climb = mine >= 0 || i < 0 && (sticky || pad && b.held('towerPad', true) > .5 || b.yields('tower', BUTTONS.tower.pos))) {
+    if (m.climb = going || !high(i) && (i < 0 || mine >= 0) && (sticky || pad && b.held('towerPad', true) > .5 || b.yields('tower', BUTTONS.tower.pos))) {
       const y = me.feet[1], next = (k, lo, hi) => { const d = top(sim, k) - y; if (d > lo && d < hi) b.hopTo([TOWERS[k][0], 0, TOWERS[k][1]]); };
       if (mine < 0) { b.say(S.t0 > .1 ? 'Step off the pad so I can hop on' : 'I\'ll climb. You work the pad'); if (b.goto('t0w') && S.t0 < .12) b.hopTo([22.5, C, -14.45]); return; }
       b.steer(TOWERS[mine][0], TOWERS[mine][1], { bold: true, hop: false });
@@ -177,14 +193,14 @@ export default {
   },
   basketUp(b) {
     const S = b.sim.S, f = b.me.feet, inside = Math.abs(f[0] - 21.5) < .95 && Math.abs(f[2] + 16.5) < .85 && Math.abs(f[1] - b.sim.movers.basket.pos[1] - .1) < .5;
-    if (b.held('noLift', !inside) > 45) return void b.lost();
+    if (b.held('noLift', !inside && !S.b_lift) > 15) return void b.rejoin(); // they are busy up there: join them
     if (inside) { if (S.basket > .97) return void b.goto('s0'); b.say(S.basket < .1 ? 'I\'m in! Step off the pad' : 'Wheee!'); return void b.steer(21.5, -16.5, { bold: true, hop: false }); }
     if (S.basket < .04) return void b.goto('bk'); b.say('Hold the pad by the wall to send the basket down'); b.goto('bk0');
   },
 
   shelf(b, h, hr) {
     const S = b.sim.S, hf = b.human.feet;
-    if (b.me.feet[1] > 17.5) return void (b.held('admire', true) > .8 && b.goto('sw'));
+    if (b.me.feet[1] > 17.5) { b.say('Wrong shelf! Coming down'); return void (b.held('admire', true) > .5 && b.goto('s0')); }
     if (Math.abs(b.me.feet[0] - 21.5) < 1 && b.me.feet[2] > -17.35) return void b.goto('s0');
     if (hr <= rank.tower) {
       const inside = Math.abs(hf[0] - 21.5) < .8 && Math.abs(hf[2] + 16.5) < .7 && Math.abs(hf[1] - b.sim.movers.basket.pos[1] - .1) < .6;

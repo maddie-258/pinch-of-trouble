@@ -99,7 +99,7 @@ export class Guide {
     if (zr < rank.tower) return G('Go on to the sockets', go('f0', 'The glass is cold now. Walk across'));
     if (!S.hoodDone && (z === 'tower' || hr <= rank.tower)) return G('Get both of you up to the shelf', this.climb(p, o, z, h, on, go, hold, you, first));
     if (!S.hoodDone) {
-      const goal = 'Ride the cooker hood over the kitchen'; if (z === 'shelf') return G(goal, f[1] > 17.5 ? go('sw', 'Drop back down') : go('hd', 'Jump onto the tin, then onto the hood', { jump: f[0] > 21.8 ? 'Jump onto the tin' : 'Jump onto the hood' }));
+      const goal = 'Ride the cooker hood over the kitchen'; if (z === 'shelf') return G(goal, f[1] > 17.5 ? go('s0', 'Drop back down', { drop: 'Drop back down' }) : go('hd', 'Jump onto the tin, then onto the hood', { jump: f[0] > 21.8 ? 'Jump onto the tin' : 'Jump onto the hood' }));
       const b = hoodPose(S.hood), at = HOOD_PADS.map((u) => [b[0] + u[0], b[1], b[2] + u[2]]), d = (w, i) => flat(w, at[i]); let i = first ? 0 : 1;
       if (h === 'hood' && d(q, 0) < 1.2) i = 1; else if (h === 'hood' && d(q, 1) < 1.2) i = 0; else if (d(f, 0) < .9) i = 0; else if (d(f, 1) < .9) i = 1;
       const here = d(f, i) < .5; return G(goal, { tip: !here ? 'Stand on this pad' : h === 'hood' ? 'Stay on your pad. If a pan bumps you off it, walk back' : `Stay on the pad and wait for ${you}`, at: at[i], wait: here });
