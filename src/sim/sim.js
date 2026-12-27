@@ -106,7 +106,7 @@ export class Sim {
 
   checkpointsStep() {
     for (const p of this.players) if (p.local && p.alive) this.level.checkpoints.forEach((c, i) => {
-      if (i > p.checkpoint && c.box && p.grounded && this.inBox(p.feet, c.box)) { p.checkpoint = i; this.emit('checkpoint', { p: p.index, i }); }
+      if (i > p.checkpoint && c.box && p.grounded && this.inBox(p.feet, c.box) && (!c.when || c.when(this.S, p))) { p.checkpoint = i; this.emit('checkpoint', { p: p.index, i }); }
     });
   }
 

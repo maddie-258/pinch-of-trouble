@@ -72,6 +72,9 @@ for a in ((-17, -4.5, -20, -13.4), (3.5, 26, -20, -13.4), (-4.5, 3.5, -20, -18.6
 # solid all the way to the floor and out to the face of the fronts
 def solid(x0, x1, y0, y1, z0, z1, **k): collide(type='box', pos=((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), half=((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2), **k)
 solid(-17, 26, 0, 6.1, -20, -13.8); solid(-17, -4.7, 6.1, 8.7, -20, -13.8); solid(3.7, 26, 6.1, 8.7, -20, -13.8); solid(-4.7, 3.7, 6.1, 8.7, -13.7, -13.4); solid(-4.7, 3.7, 6.1, 8.7, -20, -18.7)
+solid(-10.05, -6.15, C, 12.6, -13.7, -13.36) # front board of the bread bin, flush with the worktop edge: no ledge to sneak along
+collide(type='cyl', pos=(-.5, C + 1.65, -13.72), half=[.62, 1.65, .62], r=.62) # kitchen roll on the front strip of the sink
+collide(type='cyl', pos=(2.3, C + 1.8, -19.3), half=[.6, 1.8, .6], r=.6) # utensil crock on the back strip (all three drawn in kitchen.view.js)
 solid(-4.5, -3.35, 6.4, 7.7, -15, -13.9) # a steel caddy in the near corner of the sink: the step you climb out on (drawn in kitchen.view.js)
 # sink
 box('sinkf', -4.7, 3.7, 6.1, 6.4, -18.8, -13.7, steel, bevel=0)

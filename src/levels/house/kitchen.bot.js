@@ -6,7 +6,7 @@ import { flat } from '../../sim/bot.js';
 const X = 1, off = (s) => s.hood < .02 && !s.hoodDone, bridge = (s) => s.boardOut > .98, bin = (s) => s.breadDoor > .95, stairs = (s) => s.drawers >= 1;
 const nodes = {
   a0: [-15, C, -16.6], a1: [-13.6, C, -16.7], b0: [-11.2, C, -16.7], b1: [-10.8, C, -16.9], bt: [-8.1, 12.6, -16.9], el: [-9.2, 14.1, -18.7],
-  c0: [-5.4, C, -16.9], c1: [-5.1, C, -19.25], tap: [-3.3, C, -19.25], c2: [-5.2, C, -15.9], sf: [-2.5, 6.4, -14.6], cad: [-3.93, 7.7, -14.45], c3: [-5.1, C, -14.6], soap: [-.6, 13.2, -19.25], rl: [2, C, -19.3], rl2: [4.2, C, -19.2],
+  c0: [-5.4, C, -16.9], c1: [-5.1, C, -19.25], tap: [-3.3, C, -19.25], c2: [-5.2, C, -15.9], sf: [-2.5, 6.4, -14.6], cad: [-3.93, 7.7, -14.45], c3: [-5.1, C, -14.6], soap: [-.6, 13.2, -19.25],
   d0: [5, C, -18.2], d2: [5, C, -15.9], d3: [5.4, C, -15.4], nose: [4.6, C, -18.4], e0: [9.95, C, -16.2], ha: [10.35, C, -15.2], ej: [10.75, C, -16.8],
   hb: [15.5, C + .22, -16.75], hj: [15.85, C + .22, -16.4], f0: [21.1, C, -16.4], hc: [21, C, -14.8], tp: [21.3, C, -18.6], tpo: [22.55, C, -18.4], t0w: [21.25, C, -14.45], bk0: [21.6, C, -15], bke: [23.4, C, -16.9], bk: [21.5, C + .06, -16.5],
   bkT: [21.5, SHELF - .1, -16.5], s0: [22.6, SHELF, -18.7], s1: [24.9, SHELF, -18.7], sw: [23.4, SHELF, -18.7], go: [24.6, 18.4, -18.9], can: [21, 15.7, -18.7], hd: [18.4, 17, -17.6], hm: [15.5, 17, -15], hw: [12.4, 17, -15.1], hn: [12.4, 17, -19.1],
@@ -14,9 +14,9 @@ const nodes = {
 };
 const links = [
   ['a0', 'a1', 'walk'], ['a1', 'b0', 'jump'], ['b0', 'a1', 'jump'], ['b0', 'b1', 'walk'], ['b1', 'c0', 'walk', bin], ['bt', 'c0', 'drop'], ['bt', 'b0', 'drop'], ['el', 'bt', 'drop'],
-  ['c0', 'c1', 'walk'], ['c1', 'tap', 'walk'], ['c0', 'c2', 'walk'], ['soap', 'tap', 'drop'], ['soap', 'rl', 'drop', null, { cost: 4 }], ['rl', 'rl2', 'walk'], ['rl2', 'd0', 'walk'], ['c2', 'd2', 'walk', bridge], ['c2', 'c3', 'walk'], ['sf', 'cad', 'jump'], ['cad', 'c3', 'jump'],
+  ['c0', 'c1', 'walk'], ['c1', 'tap', 'walk'], ['c0', 'c2', 'walk'], ['soap', 'tap', 'drop'], ['c2', 'd2', 'walk', bridge], ['c2', 'c3', 'walk'], ['sf', 'cad', 'jump'], ['cad', 'c3', 'jump'],
   ['d2', 'd0', 'walk'], ['d2', 'd3', 'walk'], ['d0', 'nose', 'walk'], ['d2', 'nose', 'walk'], ['d2', 'e0', 'walk', (s) => s.iceGone], ['e0', 'ha', 'walk'], ['e0', 'ej', 'walk'], ['ha', 'ej', 'walk'],
-  ['e0', 'hb', 'walk', (s) => s.heatL < .3], ['ha', 'hb', 'walk', (s) => s.heatL < .3], ['ej', 'hb', 'jump', null, { dash: 3, cost: 9 }], ['hb', 'hj', 'walk'], ['hj', 'f0', 'jump', null, { dash: 3, cost: 9 }],
+  ['e0', 'hb', 'walk', (s) => s.heatL < .3], ['ha', 'hb', 'walk', (s) => s.heatL < .3], ['hb', 'hj', 'walk'],
   ['hb', 'f0', 'walk', (s) => s.heatR < .3], ['hb', 'hc', 'walk', (s) => s.heatR < .3], ['f0', 'hc', 'walk'], ['f0', 'tpo', 'walk'], ['tpo', 'tp', 'walk'], ['f0', 't0w', 'walk'], ['hc', 't0w', 'walk'], ['tpo', 'bke', 'walk'], ['bke', 'bk0', 'walk'], ['f0', 'bk0', 'walk'], ['hc', 'bk0', 'walk'],
   ['bk0', 'bk', 'walk', (s) => s.basket < .05], ['bkT', 's0', 'walk', (s) => s.basket > .97], ['s0', 'sw', 'walk'], ['sw', 's1', 'walk'], ['go', 's0', 'drop'], ['s0', 'can', 'jump'], ['can', 's0', 'drop'], ['can', 'hd', 'jump', off], ['hd', 'can', 'drop', off], ['hd', 'hm', 'walk', off], ['hm', 'hw', 'walk', off], ['hw', 'hn', 'walk', off],
   ['hi', 'i0', 'drop', (s) => s.hoodDone], ['i0', 'i1', 'walk'], ['i0', 'i2', 'walk'], ['i1', 'i2', 'walk'], ['i2', 'i3', 'walk'], ['i3', 'q0', 'drop', stairs], ['q0', 'q1', 'drop', stairs], ['q1', 'q2', 'drop', stairs], ['q2', 'q3', 'drop', stairs], ['q3', 'fl', 'drop'], ['fl', 'dl', 'walk'], ['fl', 'dr', 'walk'], ['dl', 'dr', 'walk'],
@@ -120,7 +120,7 @@ export default {
   // One holds the tap, the other rides the sponge
   sink(b, z, h, hr, on) {
     const S = b.sim.S, me = b.me, hu = b.human, hf = hu.feet, sp = b.sim.prop('sponge').pos, raft = Math.abs(me.feet[0] - sp[0]) < 1.5 && Math.abs(me.feet[2] - sp[2]) < 1.1 && Math.abs(me.feet[1] - sp[1] - .3) < .5;
-    if (z === 'soap') return void b.goto(hr > rank.sink ? 'rl' : 'tap'); // the artifact is ours by now
+    if (z === 'soap') return void b.goto('tap'); // the artifact is ours by now
     if (z === 'sink') {
       if (!S.board && h === 'sink' && me.feet[1] < 8.6 && S.water < .5 && b.held('bothDown', hf[1] < 8.6) > 1.5) { b.say('I\'ll climb out and fill the sink'); return void b.goto('c3'); } // someone has to work the tap
       if (!S.board && h === 'left' && !on(hu, 'tap') && b.held('noTap', true) > (!S.art_watch && hf[0] > -2.9 && hf[2] < -18.5 ? .5 : 5) && S.water < .05) { b.say('I\'ll climb out and work the tap. You ride the sponge'); return void (raft && me.grounded ? b.hopTo(nodes.cad) : b.nearest(me.feet) ? b.goto('c3') : b.comeDown()); } if (on(hu, 'tap') || h !== 'left') b.held('noTap', false);
@@ -159,16 +159,13 @@ export default {
         b.say('I\'ll keep this side cool. Run to the middle pad!'); return void b.goto('ha');
       }
       if (h === 'hobM' && on(hu, 'hobB') && S.heatL < .3 && S.heatR < .3) { b.say('Thanks, coming through!'); b.mem.through = true; return void b.goto('hc'); }
-      if (h === 'tower') return void (b.held('across', true) > 1 && b.goto('hc'));
+      if (h === 'tower') { if (S.heatL < .3) return void b.goto('hc'); b.say('Stand on the pad on your side and I\'ll come across'); return void b.goto('ej'); }
       if (h === 'hobM') b.say('Stand on the middle pad and I\'ll cross'); return void b.goto('ha');
     }
-    if (h === 'tower') { if (on(hu, 'hobC')) { b.say('Coming!'); return void b.goto('hc'); } b.say('Hold the pad on your side for me'); return void (b.held('alone', true) > 5 ? this.leap(b) : b.goto('hb')); }
+    if (h === 'tower') { if (on(hu, 'hobC')) { b.say('Coming!'); return void b.goto('hc'); } b.say('Hold the pad on your side for me'); return void b.goto('hb'); }
     if (b.mem.through && h === 'hobM' && on(hu, 'hobB') && S.heatR < .3) return void b.goto('hc'); b.mem.through = false;
-    b.held('alone', false); b.say(h === 'hobM' ? 'Go on, I\'ll hold it' : 'Your turn! Both sides are cool'); b.goto('hb', .2);
+    b.say(h === 'hobM' ? 'Go on, I\'ll hold it' : 'Your turn! Both sides are cool'); b.goto('hb', .2);
   },
-
-  // Nobody is holding the far pad: take a running jump over the hot glass, on whichever side has room to land
-  leap(b) { const hf = b.human.feet, zz = hf[0] < 22.4 && Math.abs(hf[2] + 16.4) < 1.2 ? -18.2 : -16.4; if (b.steer(15.85, zz, { stop: .2, hop: false }) && b.me.grounded) b.hopTo([21.1, C, zz], { dash: 3 }); },
 
   // Whoever is on the pad makes the sockets leapfrog for the other
   towers(b, on) {

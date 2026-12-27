@@ -27,19 +27,42 @@ export const vacPose = (u) => {
   return { p: [lerp(a[0], b[0], f), 0.45, lerp(a[1], b[1], f)], yaw: Math.atan2(b[0] - a[0], b[1] - a[1]) };
 };
 
+/** Every puzzle has to be solved. Remembers how a shaker got where it is; anyone who slipped past goes back to their checkpoint. */
+function fairPlay(sim, p, dt) {
+  const S = sim.S, f = p.feet, [x, y, z] = f; if (!p.alive) { p.pass = null; return; }
+  const side = x < 11 ? 0 : x > 20.05 ? 2 : x > 14.6 && x < 16.4 ? 1 : -1, m = p.pass ??= { side: side < 0 ? 0 : side, up: y > 14, rowed: x > 3.6, bad: 0, cl: 9, cr: 9, hot: [0, 0, 0, 0] };
+  // The hot glass only counts as crossed if somebody else was cooling it: touching the middle pad yourself on the way is not enough
+  const by = (k) => sim.players.some((q) => q !== p && q.alive && sim.onSpot(q, BUTTONS[k].pos, BUTTONS[k].r)), far = by('hobB') || by('hobC'); m.cr = far ? 0 : m.cr + dt; m.cl = far || by('hobA') ? 0 : m.cl + dt;
+  if (side < 0) { const i = x < 15.5 ? 0 : 2; m.hot[i] += dt; if ((i ? m.cr : m.cl) < .15) m.hot[i + 1] += dt; } // seconds over each half, and how many of them it was cooled if (!p.grounded) return;
+  const on = (n) => p.groundBody?.handle === sim.movers[n]?.body.handle, top = z < -12.8; let cheat = false;
+  if (top) {
+    if (on('tower2') && y > C + 2 || on('basket') && y > SHELF - 1.5) m.up = true; else if (y < C + 1) m.up = false;
+    if (p.groundBody?.handle === sim.prop('sponge').body.handle) { if (x > .5) m.rowed = true; } else if (x < -4.4) m.rowed = false;
+    if (y > 8.5) {
+      cheat = !S.bread && x > -6 || !S.board && x > 3.65 && !m.rowed || !S.iceGone && x > 9.65 || y > SHELF - .4 && x > 11 && !m.up;
+      if (!S.hobOff && y < 13 && side >= 0 && side !== m.side) { // over the hot glass only while it is cool
+        if (side < m.side || m.hot[1] >= m.hot[0] * .5 && m.hot[3] >= m.hot[2] * .5) m.side = side; else { cheat = true; m.bad = 1; }
+      } else if (S.hobOff && side >= 0) m.side = side;
+      if (side >= 0) m.hot = [0, 0, 0, 0];
+    }
+  } else if (on('hood')) cheat = !m.up; else cheat = y < 8.6 ? !S.open : !S.hoodDone && S.hood < .97;
+  m.bad = cheat ? m.bad + dt : 0; if (m.bad > .3) { p.invuln = 0; p.die(!top && y < 8.6 ? 'floor' : 'shortcut'); }
+}
+
 export default {
   id: 'kitchen', name: 'The kitchen', geo: 'kitchen',
   smooth: ['water', 'ice', 'hood', 'drawers', 'exit', 'basket', 't0', 't1', 't2', 'vac', 'breadDoor', 'boardOut', 'heatL', 'heatR'],
+  // `when`: a checkpoint only counts once you got there fairly
   checkpoints: [
     { spawn: [-15, C, -16.6], yaw: Math.PI / 2 },
     { spawn: [-11.2, C, -16.6], yaw: Math.PI / 2, box: [-12, 8.8, -20, -10.2, 10.5, -13.5] },
-    { spawn: [-5.4, C, -16.9], yaw: Math.PI / 2, box: [-6.2, 8.8, -20, -4.6, 10.5, -13.5] },
-    { spawn: [4.7, C, -16.2], yaw: Math.PI / 2, box: [3.7, 8.8, -20, 6.4, 10.5, -13.5] },
-    { spawn: [9.9, C, -17.4], yaw: Math.PI / 2, box: [8.9, 8.8, -20, 10.9, 10.5, -13.5] },
-    { spawn: [21.4, C, -16.6], yaw: Math.PI / 2, box: [20.3, 8.8, -20, 26, 10, -13.5] },
-    { spawn: [22.6, SHELF, -18.7], yaw: -Math.PI / 2, box: [20.2, 14.5, -20, 26, 16, -17] },
-    { spawn: [2, ISLAND, 2], yaw: -Math.PI / 2, box: [-10, 9, -2, 14, 10.6, 6] },
-    { spawn: [-4, 0, 11], yaw: 0, box: [-24, -0.2, 6, 24, 0.7, 20] },
+    { spawn: [-5.4, C, -16.9], yaw: Math.PI / 2, box: [-6.2, 8.8, -20, -4.6, 10.5, -13.5], when: (S) => S.bread },
+    { spawn: [4.7, C, -16.2], yaw: Math.PI / 2, box: [3.7, 8.8, -20, 6.4, 10.5, -13.5], when: (S, p) => S.board || p.pass?.rowed },
+    { spawn: [9.9, C, -17.4], yaw: Math.PI / 2, box: [8.9, 8.8, -20, 10.9, 10.5, -13.5], when: (S) => S.iceGone },
+    { spawn: [21.4, C, -16.6], yaw: Math.PI / 2, box: [20.3, 8.8, -20, 26, 10, -13.5], when: (S, p) => S.hobOff || p.pass?.side === 2 },
+    { spawn: [22.6, SHELF, -18.7], yaw: -Math.PI / 2, box: [20.2, 14.5, -20, 26, 16, -17], when: (S, p) => p.pass?.up },
+    { spawn: [2, ISLAND, 2], yaw: -Math.PI / 2, box: [-10, 9, -2, 14, 10.6, 6], when: (S) => S.hoodDone },
+    { spawn: [-4, 0, 11], yaw: 0, box: [-24, -0.2, 6, 24, 0.7, 20], when: (S) => S.open },
   ],
   artifacts: [
     { id: 'elephant', name: 'Rosewood elephant', note: 'Carved in Mysore around 1910. Has seen three kitchens and judged them all.', pos: [-9.2, 14.65, -18.7] },
@@ -53,7 +76,7 @@ export default {
       t0: 0, t1: 1, t2: 0, onShelf: 0, both_up: 0, basket: 1, hood: 0, hoodDone: 0, grams: 0, salt: 0, feet: 0, match: 0, drawers: 0, open: 0, exit: 0, done: 0, vac: 0,
       ...Object.fromEntries(Object.keys(BUTTONS).map((k) => ['b_' + k, 0])), pad0: 0, pad1: 0 });
     sim.waters = [{ box: [-4.5, 6, -18.6, 3.5, 9.4, -13.9], level: (s) => 6.4 + s.S.water * 2.35, flow: (s) => (s.S.water > 0.9 && s.afloat ? [1.5, 0, 0] : null) }];
-    sim.handles = [-1, 1].map((sx) => ({ id: sx < 0 ? 'doorL' : 'doorR', r: 1.5, enabled: (s) => !s.S.done, at: (s) => [sx * (0.8 + s.S.exit * 5), 0.7, 19.4] }));
+    sim.handles = [-1, 1].map((sx) => ({ id: sx < 0 ? 'doorL' : 'doorR', r: 1.5, enabled: (s) => s.S.open && !s.S.done, at: (s) => [sx * (0.8 + s.S.exit * 5), 0.7, 19.4] }));
     sim.offT = 0; sim.retT = 0;
     // Hanging pans over the hood's path: real pendulums on ball joints.
     sim.pans = ['pan_a', 'pan_b'].map((n) => sim.prop(n)).filter(Boolean);
@@ -89,7 +112,8 @@ export default {
     // Hob
     const past = P.every((p) => p.feet[0] > 20.1 && p.feet[1] > 8.5);
     if (past) S.hobOff = 1;
-    const offL = S.hobOff || S.b_hobA || S.b_hobB, offR = S.hobOff || S.b_hobB || S.b_hobC;
+    const offL = S.hobOff || S.b_hobA || S.b_hobB || S.b_hobC, // the far pad cools both sides, so whoever is left behind can always be fetched
+      offR = S.hobOff || S.b_hobB || S.b_hobC;
     S.heatL = approach(S.heatL, offL ? 0 : 1, dt / (offL ? 0.35 : 0.9)); S.heatR = approach(S.heatR, offR ? 0 : 1, dt / (offR ? 0.35 : 0.9));
     // Pop-up sockets leapfrog
     const on = S.b_tower;
@@ -152,8 +176,9 @@ export default {
     at('door_l', -smooth(S.exit) * 5.4, 0, 0); at('door_r', smooth(S.exit) * 5.4, 0, 0);
     // Once the hood has landed nobody can be sent back to the shelf
     if (S.hoodDone) for (const p of sim.players) if (p.local) p.checkpoint = Math.max(p.checkpoint, 7);
+    for (const p of sim.players) if (p.local) fairPlay(sim, p, dt);
     // Burns are felt on the machine that owns the shaker
-    for (const p of sim.players) if (p.local && p.grounded && p.groundTag !== 'mover' && p.feet[1] < C + 0.18 && p.feet[1] > C - 0.4 && p.feet[2] < -13.4) {
+    for (const p of sim.players) if (p.local && p.grounded && p.groundTag !== 'mover' && p.feet[1] < C + 0.18 && p.feet[1] > C - 0.4 && p.feet[2] < -12.9) {
       const x = p.feet[0], hot = x > 11 && x < 15 ? S.heatL : x > 16 && x < 20 ? S.heatR : 0;
       if (hot > 0.55) p.hurt([x < 13 || (x > 16 && x < 18) ? -0.6 : 0.6, 1.15, 0], 7.5);
     }

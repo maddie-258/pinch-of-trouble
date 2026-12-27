@@ -25,7 +25,7 @@ export class Guide {
   way(to, tip, o = {}) {
     const m = this.map, S = this.sim.S, f = this.sim.players[this.me].feet, { c, next } = m.costs(to), at = m.nearest(f, c); if (!at) return { tip, at: N[to], ...o };
     const legs = [at]; let l = null; for (let n = at; n !== to;) { l = next[n]; if (!l || l.kind !== 'walk') break; legs.push(n = l.to); l = null; }
-    const end = N[legs.at(-1)]; if (l && flat(end, f) < (l.kind === 'drop' ? 1.7 : .8)) return l.kind === 'drop' ? { tip: o.drop || 'Drop down', at: N[l.to] } : l.dash ? { tip: 'Jump, then press Q in the air to dash across', keys: ['Space', 'Q'], at: N[l.to], dash: true } : { tip: o.jump || 'Jump across', keys: ['Space'], at: N[l.to] };
+    const end = N[legs.at(-1)]; if (l && flat(end, f) < (l.kind === 'drop' ? 1.7 : .8)) return l.kind === 'drop' ? { tip: o.drop || 'Drop down', at: N[l.to] } : { tip: o.jump || 'Jump across', keys: ['Space'], at: N[l.to] };
     if (!l && flat(end, f) < (o.r ?? .5)) return { tip, at: end, ...o, here: true };
     let k = legs.length - 1; while (k > 0 && !m.walkable(f, N[legs[k]])) k--; return { tip, at: N[legs[k]], ...o, keys: [], look: undefined, wait: false };
   }
@@ -90,7 +90,7 @@ export class Guide {
         return G(goal, hold(go('hb', 'Stand on the middle pad'), `Stay on the pad while ${you} crosses`));
       }
       if (on(o, 'hobB') && cool(S)) return G(goal, go('hc', 'Run all the way across while the glass is cool'));
-      if (h === 'tower') return G(goal, S.heatL < .3 ? go('hb', 'Run to the middle pad') : go('hb', 'Go to the dark strip by the hot glass'));
+      if (h === 'tower') return G(goal, S.heatL < .3 ? go('hc', 'Run all the way across while the glass is cool') : hold(go('ej', `Wait here until ${you} stands on the far pad`), `Wait here until ${you} stands on the far pad`));
       if (h === 'hobM' || h === 'hobL') return G(goal, hold(go('ha', 'Stand on the pad to cool the glass'), `Stay on the pad while ${you} runs across`));
       if (on(o, 'hobA')) return G(goal, S.heatL < .3 ? go('hb', 'Run to the middle pad while the glass is cool') : { tip: 'Wait for the glass to cool', at: N.ej, wait: true });
       if (first && !(on(p, 'hobA') && !this.solo)) return G(goal, hold(go('ej', `Wait here. ${you} will cool the glass`), `Wait here. ${you} will cool the glass`));

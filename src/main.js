@@ -194,6 +194,8 @@ function effects(list) {
     const pos = Array.isArray(e.pos) ? e.pos : null, d = pos ? Math.hypot(...pos.map((x, i) => x - me[i])) : 0; sound.play(e.type, Math.max(0, 1 - d / 22), e); const sh = view.shakers[e.p];
     if (e.type === 'land') { sh.bump(-Math.min(5, e.v * .32)); if (e.v > 7) for (let i = 0; i < 6; i++) view.grains.puff([pos[0], pos[1] + .1, pos[2]], [Math.sin(i) * 2.5, .5, Math.cos(i) * 2.5], .7, .45, '#efe9dc', .22); }
     if (e.type === 'jump') sh.bump(2.6); if (e.type === 'dash') sh.bump(-1.5);
+    if (e.type === 'die' && e.why === 'shortcut' && e.p === game.active) toast('No shortcuts!', 'That way skips the puzzle. Follow the green glow.');
+    if (e.type === 'die' && e.why === 'floor' && e.p === game.active) toast('Back up you go!', 'The way out of the kitchen opens later.');
     if (e.type === 'die' && pos) { view.grains.burst(pos, e.p, 160, 6); for (let i = 0; i < 9; i++) view.grains.puff(pos, [Math.sin(i * .7) * 4, 2, Math.cos(i * .7) * 4], 1.3, .7, e.p ? '#6b5648' : '#ffffff', .4); if (e.p === game.active) view.shake = .8; }
     if (e.type === 'hurt') { if (e.p === game.active) view.shake = .7; for (let i = 0; i < 6; i++) view.grains.puff(pos, [Math.sin(i) * 2, 3, Math.cos(i) * 2], 1, .7, '#ffd9c2', .35); }
     if (e.type === 'respawn' && e.p === game.active) { yaw = kitchen.checkpoints[game.player.checkpoint].yaw || 0; turnV = 0; pitch = -.22; }

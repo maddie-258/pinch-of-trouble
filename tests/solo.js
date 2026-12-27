@@ -37,7 +37,7 @@ export async function play(me, role, stopAt = 'done') {
   wait(botIn('ice'), 25, 'bot across the sink'); say('across');
   b.go(me, ...(me ? [4.6, -18.4] : [5.4, -15.4])); wait(() => { b.face(me, me ? [6.4, 11.4, -18.4] : [7.6, 10.6, -15.3]); b.cmd[me].spray = true; return S.iceGone; }, 25, 'ice'); b.stop(me); say('ice');
   if (lead) { b.go(me, 9.9, -16.6); wait(() => S.b_hobA, 14, 'bot cools the left'); b.tick(40); b.go(me, 15.5, -16.75); wait(() => { b.steer(me, 15.5, -16.75); return S.hobOff || b.p(ai).feet[0] > 20.2; }, 20, 'bot crosses first'); b.stop(me); b.tick(30); b.go(me, 21, -16.6); }
-  else { b.go(me, 9.9, -16); b.go(me, 10.35, -15.2, { time: 14 }); wait(() => S.b_hobB, 20, 'bot on the middle pad'); b.tick(40); b.go(me, 15, -16); b.go(me, 21, -15.8); }
+  else { b.go(me, 9.9, -16); b.go(me, 10.35, -15.2, { time: 14 }); wait(() => S.b_hobB, 20, 'bot on the middle pad'); b.tick(40); b.go(me, 15, -16); b.go(me, 21, -15.8); wait(() => { b.steer(me, 21, -14.8); return S.hobOff; }, 20, 'cooling the glass for the bot'); b.stop(me); }
   wait(() => S.hobOff, 20, 'both over the hob'); say('hob');
   if (lead) {
     const tw = [[22.5, -14.45], [24.5, -14.45], [24.5, -16.4]], top = (i) => sim.movers['tower' + i].pos[1] + .06, y = () => b.p(me).feet[1];

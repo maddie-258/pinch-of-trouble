@@ -1,7 +1,7 @@
 // The kitchen's living parts: water, ice, glowing hob, scale screen, touch pads, steam.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { BUTTONS, HOOD_PADS, TARGET } from './kitchen.js';
+import { BUTTONS, HOOD_PADS, TARGET, C } from './kitchen.js';
 
 export function kitchenView(view, sim) {
   const { scene, env, nodes } = view, up = [], phys = (o) => new THREE.MeshPhysicalMaterial({ envMap: env, ...o });
@@ -35,6 +35,15 @@ export function kitchenView(view, sim) {
   const part = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; cad.add(m); return m; };
   part(new RoundedBoxGeometry(1.15, 1.3, 1.1, 4, .09), steel, 0, .65, 0); part(new RoundedBoxGeometry(1.0, .03, .95, 2, .014), phys({ color: '#3b5a50', roughness: .85 }), 0, 1.3, 0);
   for (let i = -1; i <= 1; i++) { part(new RoundedBoxGeometry(.012, .8, .16, 2, .005), slot, .574, .66, i * .3); part(new RoundedBoxGeometry(.16, .8, .012, 2, .005), slot, i * .3, .66, -.549); }
+
+  // Things that close the thin strips along the worktop edge (solid shapes in tools/kitchen.py)
+  const put = (geo, mat, x, y, z) => { const m = add(new THREE.Mesh(geo, mat)); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m; };
+  let oakMap = null; scene.parent?.traverse((o) => { if (o.isMesh && o.material?.name === 'oak') oakMap ??= o.material.map; }); const om = oakMap?.clone(); if (om) { om.wrapS = om.wrapT = THREE.RepeatWrapping; om.repeat.set(.3, .26); }
+  put(new RoundedBoxGeometry(3.9, 3.6, .36, 5, .07), phys({ map: om, color: om ? '#e2c4a0' : '#c08a52', roughness: .55 }), -8.1, C + 1.8, -13.54);
+  const paperM = phys({ color: '#f5f2ea', roughness: .95 }), profile = [[.16, 0], [.6, 0], [.62, .05], [.62, 2.65], [.6, 2.7], [.16, 2.7]].map((q) => new THREE.Vector2(...q));
+  put(new THREE.CylinderGeometry(.6, .62, .12, 48), steel, -.5, C + .06, -13.72); put(new THREE.LatheGeometry(profile, 56), paperM, -.5, C + .14, -13.72); put(new THREE.CylinderGeometry(.07, .07, 3.2, 20), steel, -.5, C + 1.6, -13.72); put(new THREE.SphereGeometry(.14, 24, 16), steel, -.5, C + 3.22, -13.72);
+  const glaze = phys({ color: '#8fa08a', roughness: .25, clearcoat: .6 }), wood = phys({ color: '#b98a58', roughness: .7 }); put(new THREE.LatheGeometry([[0, 0], [.5, 0], [.58, .1], [.6, 1.9], [.55, 2], [.5, 1.9], [.46, .3], [0, .3]].map((q) => new THREE.Vector2(...q)), 56), glaze, 2.3, C, -19.3);
+  for (const [a, h, l] of [[0, 3.3, .16], [2.1, 3.0, .2], [4.2, 3.5, .14]]) { const g = new THREE.Group(); g.position.set(2.3 + Math.sin(a) * .16, C + .3, -19.3 + Math.cos(a) * .16); g.rotation.set(Math.cos(a) * l * .7, 0, -Math.sin(a) * l * .7); const s = new THREE.Mesh(new THREE.CylinderGeometry(.055, .07, h - .5, 14), wood), e = new THREE.Mesh(new THREE.SphereGeometry(.2, 24, 16), wood); s.position.y = (h - .5) / 2; e.position.y = h - .45; e.scale.set(1, 1.35, .4); s.castShadow = e.castShadow = true; g.add(s, e); add(g); }
 
   // Ice: a lumpy frosted block that shrinks as it melts
   const ig = new THREE.BoxGeometry(2, 5.35, 3.65, 18, 40, 28), ip = ig.attributes.position;
