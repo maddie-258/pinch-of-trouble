@@ -153,6 +153,7 @@ export default {
       if (!p.local) continue; const i = p.using === 'cap0' ? 0 : p.using === 'cap1' ? 1 : -1, was = p.carry; p.carry = null;
       if (S.gs === 1 && i >= 0 && p.alive) { const c = corner(S, i), v = 1 / dt, o = was?.at || c; p.carry = { to: [c[0], c[1] - HAND + .55, c[2]], at: c, v: [0, 1, 2].map((k) => clamp((c[k] - o[k]) * v, -8, 8)) }; }
       if (S.gs === 2 && p.checkpoint === 3) p.checkpoint = 4; if (S.dock) p.checkpoint = Math.max(p.checkpoint, 5); // no way back from here, so nobody is sent back
+      if (S.runK >= 1 && !p.jumped && p.boosted <= 0 && p.vel[1] > 4.5 && Math.abs(p.feet[0] - 24) < 2.3 && p.feet[2] > -14 && p.feet[2] < 8) { const v = p.vel; p.body.setLinvel({ x: v[0], y: 4.5, z: v[2] }, true); } // caught between a ring and the edge: a hop, not a cannon
       if (S.runK >= 1 && p.alive && p.invuln <= 0) for (let r = 0; r < 5; r++) { const q = ringPos(S, r).p, d = [p.feet[0] - q[0], p.feet[2] - q[2]]; if (Math.hypot(...d) < 1.0 && Math.abs(p.feet[1] - q[1]) < 1.2) { p.hurt([Math.sign(d[0] || 1) * .45, .7, .25], 5); break; } }
       fairPlay(sim, p, dt);
     }

@@ -44,6 +44,7 @@ export class View {
       if (!m) {
         m = st && lms[st[1]] ? bakeMaterial(o.material, lms[st[1]], an) : o.material.clone(); m.envMap = env; m.envMapIntensity = 1;
         if (m.name === 'linen') { m.map = weave(); m.bumpMap = m.map; m.bumpScale = 2; m.color.multiplyScalar(1.12); }
+        if (m.name === 'drape') { m.map = weave().clone(); m.map.repeat.set(26, 26); m.color.multiplyScalar(1.12); } // the same cloth, woven much finer
         if (m.map) m.map.anisotropy = an;
         if (/^glass/.test(m.name)) Object.assign(m, { transparent: true, opacity: .12, depthWrite: false, roughness: .02, side: THREE.DoubleSide });
         cache.set(key, m);

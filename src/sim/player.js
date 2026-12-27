@@ -135,7 +135,7 @@ export class Player {
     if (this.grounded) {
       if (!wasGrounded && this.lastVy < -3) {
         sim.emit('land', { p: this.index, v: -this.lastVy, pos: this.feet });
-        if (this.lastVy < -T.smashSpeed && this.groundTag !== 'soft') return this.die('smash');
+        if (this.lastVy < -T.smashSpeed && this.groundTag !== 'soft' && this.groundTag !== 'slip') return this.die('smash');
       }
       this.air = 0; this.airDash = true;
       const f = clamp((T.ride - gap) * 620 - relVy * 42, -120, 320) * m;
