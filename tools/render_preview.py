@@ -2,10 +2,11 @@
 import sys, os, math; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bl import *
 from lighting import setup
-bpy.ops.wm.open_mainfile(filepath=os.path.join(HERE, '..', '.cache', 'build', sys.argv[1] + '.blend')); setup()
-s = bpy.context.scene; s.cycles.samples = 24; s.cycles.use_denoising = True; s.render.resolution_x, s.render.resolution_y = 960, 540
+bpy.ops.wm.open_mainfile(filepath=os.path.join(HERE, '..', '.cache', 'build', sys.argv[1] + '.blend')); setup(room=sys.argv[1])
+s = bpy.context.scene; s.cycles.samples = int(os.environ.get('SPP', 24)); s.cycles.use_denoising = True; s.render.resolution_x, s.render.resolution_y = 960, 540
 cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); s.collection.objects.link(cam); s.camera = cam; cam.data.clip_end = 500
-for n, a, b, l in (('wide', (-22, 17, 17), (6, 9, -14), 20), ('left', (-9, 14, -4), (-7, 10.5, -18), 24), ('right', (16, 14, -3), (17, 11.5, -18), 22), ('island', (-6, 14.5, 14), (0, 8, 0), 26)):
+VIEWS = {'dining': (('wide', (24, 17, 18), (-10, 6, -8), 20), ('table', (17, 13, 9), (2, 8, -1), 26), ('bar', (-3, 14, 12), (-24, 9, -2), 24), ('side', (-9, 13.5, -9), (14, 9.5, -18), 20), ('door', (-9, 11.5, 2.5), (0, 9.5, 0), 24), ('win', (-10, 13, -8), (26, 11, 4), 20), ('floor', (24, 3, 15), (10, 4, -4), 22)), 'kitchen': (('wide', (-22, 17, 17), (6, 9, -14), 20), ('left', (-9, 14, -4), (-7, 10.5, -18), 24), ('right', (16, 14, -3), (17, 11.5, -18), 22), ('island', (-6, 14.5, 14), (0, 8, 0), 26))}
+for n, a, b, l in VIEWS[sys.argv[1]]:
     if len(sys.argv) > 3 and n not in sys.argv[3].split(','): continue
     cam.location = P(*a); cam.data.lens = l; cam.rotation_euler = (P(*b) - P(*a)).to_track_quat('-Z', 'Y').to_euler()
     s.render.filepath = os.path.join(sys.argv[2], n + '.png'); bpy.ops.render.render(write_still=True)

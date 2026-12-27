@@ -5,7 +5,7 @@ import brain, { zone } from '../src/levels/house/kitchen.bot.js';
 import { hoodPose } from '../src/levels/house/kitchen.js';
 
 export class Solo extends Bots {
-  constructor(sim, me) { super(sim); this.me = me; this.ai = new Bot(sim, 1 - me, brain); this.said = []; }
+  constructor(sim, me, mind = brain) { super(sim); this.me = me; this.ai = new Bot(sim, 1 - me, mind); this.said = []; }
   tick(n = 1) {
     for (let i = 0; i < n; i++) {
       this.cmd[1 - this.me] = this.ai.think(1 / 60); const s = this.ai.speech; if (s && s !== this.said.at(-1)?.[1]) { this.said.push([+this.sim.time.toFixed(1), s]); if (this.trace) console.log(this.sim.time.toFixed(1), '   bot:', s); }

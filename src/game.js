@@ -66,12 +66,12 @@ export class Game {
     // Buffer just as much as this connection needs: a steady line stays snappy, a jittery one stays smooth
     this.late = Math.max(off - this.clock, (this.late ?? 40) * 0.992); this.delay += (Math.min(260, Math.max(75, this.late + 60)) - this.delay) * 0.06;
     this.buf.push({ at: m.at, s: m.s }); if (this.buf.length > 40) this.buf.shift();
-    if (m.w && !this.host) this.sim.applySnapshot(m.w);
+    if (m.w && !this.host) this.sim.applySnapshot(m.w, m.at);
   }
   /** Show the friend a fraction of a second in the past, which hides uneven delivery. */
   interpolate() {
     const b = this.buf; if (!b.length) return;
-    const t = performance.now() - this.clock - this.delay, r = this.sim.players[1 - this.me];
+    const t = performance.now() - this.clock - this.delay, r = this.sim.players[1 - this.me]; if (!this.host) this.sim.playback(t);
     while (b.length > 2 && b[1].at <= t) b.shift();
     const a = b[0], c = b[1];
     if (!c || t <= a.at) { const k = Math.min(0.12, Math.max(0, (t - a.at) / 1000)); r.net = { ...a.s, p: a.s.p.map((x, i) => x + (a.s.f & 4 ? 0 : a.s.v[i] * k)) }; return; }

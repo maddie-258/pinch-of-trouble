@@ -32,7 +32,7 @@ function chevron() {
 
 const CAP = '#b4c0dc';
 /** Found artifacts unlock a different cap: [salt, pepper]. */
-export const FINISHES = { classic: null, elephant: ['#d99a78', '#b06a4c'], watch: ['#8fb0bd', '#4f6f7c'], goblet: ['#efc978', '#c9973f'] };
+export const FINISHES = { classic: null, elephant: ['#d99a78', '#b06a4c'], watch: ['#8fb0bd', '#4f6f7c'], goblet: ['#efc978', '#c9973f'], compass: ['#9fc0a4', '#4e7a63'], shell: ['#f3c4b4', '#c77f8c'], camera: ['#c3b3d6', '#6a5a86'] };
 
 export class ShakerView {
   constructor(index, env) {

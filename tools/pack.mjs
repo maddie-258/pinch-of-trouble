@@ -12,6 +12,8 @@ const doc = await io.read(src); doc.setLogger({ ...console, info() {}, debug() {
 await doc.transform(dedup(), prune({ keepAttributes: true }), weld());
 // Photoscans are far denser than a 10 cm hero needs
 for (const node of doc.getRoot().listNodes()) if (/^(apple|lemon|lime|onion|art_)/.test(node.getName())) node.getMesh()?.listPrimitives().forEach((p) => p.setExtras({ thin: 1 }));
+// Packing recentres each mesh and scales it. Parts that move keep their own pivot on the outside, and the packed mesh hangs inside it
+for (const node of doc.getRoot().listNodes()) if (node.getMesh() && !/^(static_|glass)/.test(node.getName())) { const inner = doc.createNode(node.getName() + '_mesh').setMesh(node.getMesh()); node.setMesh(null).addChild(inner); }
 let i = 0;
 for (const t of doc.getRoot().listTextures()) {
   const slots = listTextureSlots(t), users = t.listParents().map((m) => m.getName?.() || '').join(' ');

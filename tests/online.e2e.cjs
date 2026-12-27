@@ -1,15 +1,16 @@
 // Two real browsers, a local matching server, real peer-to-peer data and a fake microphone.
-// node tests/online.e2e.cjs [direct|relay|blocked]   (needs a built site: npm run build)
+// node tests/online.e2e.cjs [direct|relay|blocked|rooms]   (needs a built site: npm run build)
 //   direct: the computers reach each other.  relay: direct links refused, everything passes a relay.  blocked: no way through, so the player gets an explanation.
+//   rooms: from the kitchen into the dining room together, with one slow computer, a dropout, and carrying on later with either player hosting.
 const { chromium } = require('playwright'); const { spawn } = require('node:child_process'); const assert = require('node:assert/strict');
-const MODE = process.argv[2] || 'direct', K = { direct: 0, relay: 1, blocked: 2 }[MODE], BROKER = 9123 + K, WEB = 4180 + K, TURN = 3490 + K * 10;
+const MODE = process.argv[2] || 'direct', K = { direct: 0, relay: 1, blocked: 2, rooms: 3 }[MODE], DIRECT = MODE === 'direct' || MODE === 'rooms', BROKER = 9123 + K, WEB = 4180 + K, TURN = 3490 + K * 10;
 const procs = []; const run = (c, a) => { const p = spawn(c, a, { stdio: 'ignore' }); procs.push(p); return p; };
 const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'];
 const log = (...a) => console.log('ok  ', ...a);
 (async () => {
-  if (MODE !== 'direct') run('node', ['-e', `new (require('node-turn'))({ listeningPort: ${TURN}, listeningIps: ['127.0.0.1'], relayIps: ['127.0.0.1'], minPort: ${50000 + K * 2000}, maxPort: ${51900 + K * 2000}, authMech: 'long-term', credentials: { test: 'test' }, realm: 'test' }).start()`]);
+  if (!DIRECT) run('node', ['-e', `new (require('node-turn'))({ listeningPort: ${TURN}, listeningIps: ['127.0.0.1'], relayIps: ['127.0.0.1'], minPort: ${50000 + K * 2000}, maxPort: ${51900 + K * 2000}, authMech: 'long-term', credentials: { test: 'test' }, realm: 'test' }).start()`]);
   run('node', ['-e', `require('peer').PeerServer({ port: ${BROKER}, host: '127.0.0.1', path: '/' })`]); run('node_modules/.bin/vite', ['preview', '--port', String(WEB), '--strictPort', '--host', 'localhost', '--bypass-lock']); for (const u of [`http://localhost:${WEB}/`, `http://127.0.0.1:${BROKER}/`]) for (let i = 0; ; i++) { try { await fetch(u); break; } catch (e) { if (i > 40) throw e; await new Promise((r) => setTimeout(r, 400)); } }
-  const b = await chromium.launch({ args }), page = async (q = '') => { const c = await b.newContext({ viewport: { width: 480, height: 320 }, permissions: ['microphone'] }); await c.addInitScript(() => { if (!localStorage.getItem('pot.cfg')) localStorage.setItem('pot.cfg', JSON.stringify({ sens: 1, inv: false, quality: 'low', voice: 1 })); }); const p = await c.newPage(); p.on('pageerror', (e) => { console.log('PAGEERROR', e.message, (e.stack || '').split('\n')[1]); process.exitCode = 1; }); await p.goto(`http://localhost:${WEB}/?nodraw&broker=${BROKER}${MODE === 'direct' ? '' : `&route=relay&turn=${TURN}`}${MODE === 'blocked' ? '&turnpass=wrong' : ''}` + q); await p.waitForFunction(() => document.body.dataset.screen === 'title', null, { timeout: 60000 }); return p; };
+  const b = await chromium.launch({ args }), page = async (q = '') => { const c = await b.newContext({ viewport: { width: 480, height: 320 }, permissions: ['microphone'] }); await c.addInitScript(() => { if (!localStorage.getItem('pot.cfg')) localStorage.setItem('pot.cfg', JSON.stringify({ sens: 1, inv: false, quality: 'low', voice: 1 })); }); const p = await c.newPage(); p.on('pageerror', (e) => { console.log('PAGEERROR', e.message, (e.stack || '').split('\n')[1]); process.exitCode = 1; }); await p.goto(`http://localhost:${WEB}/?nodraw&broker=${BROKER}${DIRECT ? '' : `&route=relay&turn=${TURN}`}${MODE === 'blocked' ? '&turnpass=wrong' : ''}` + q); await p.waitForFunction(() => document.body.dataset.screen === 'title', null, { timeout: 60000 }); return p; };
   const scr = (p, s, t = 20000) => p.waitForFunction((s) => document.body.dataset.screen === s, s, { timeout: t });
   const click = (p, sel) => p.evaluate((s) => document.querySelector(s).click(), sel);
   const [A, B] = await Promise.all([page(), page()]); log('two browsers loaded');
@@ -33,6 +34,26 @@ const log = (...a) => console.log('ok  ', ...a);
   // friend picks salt, then the host starts
   await click(B, '#pick0'); await A.waitForFunction(() => document.querySelector('#pick1').classList.contains('on')); await click(A, '#bStart'); await scr(A, 'play'); await scr(B, 'play'); await Promise.all([A, B].map((p) => p.waitForFunction(() => window.__pot.game.running)));
   assert.deepEqual([await A.evaluate(() => __pot.game.me), await B.evaluate(() => __pot.game.me)], [1, 0]); log('both in one game, as different shakers');
+  if (MODE === 'rooms') {
+    const g = (p, f) => p.evaluate(f), room = (p, id, t = 45000) => p.waitForFunction((id) => window.__pot.game?.level.id === id && window.__pot.game.running && document.body.dataset.screen === 'play', id, { timeout: t });
+    // The friend's download crawls: the host must wait on the "next" screen
+    await B.route('**/assets/dining/scene.glb', async (q) => { await new Promise((f) => setTimeout(f, 7000)); await q.continue(); });
+    await g(A, () => { const s = __pot.game.sim; s.S.done = 1; s.emit('levelDone', {}); }); await scr(A, 'next'); await scr(B, 'next'); log('kitchen done, both see what comes next');
+    await A.waitForFunction(() => /Waiting for your friend/.test(document.querySelector('#nextText').textContent), null, { timeout: 40000 }); assert.equal(await g(A, () => __pot.game.running), false); log('the faster computer waits');
+    await Promise.all([room(A, 'dining'), room(B, 'dining')]); assert.deepEqual([await g(A, () => __pot.game.me), await g(B, () => __pot.game.me)], [1, 0]); log('both arrive in the dining room together, as the same shakers');
+    assert.ok((await g(B, () => JSON.parse(localStorage['pot.save.v1']).level)) === 'dining'); log('saved on the friend\'s computer too');
+    // something changes, the friend drops out and returns
+    await g(A, () => { const s = __pot.game.sim; Object.assign(s.S, { chair: 1, ramp: 1, rampK: 1 }); s.players[1].teleport([9, 7.8, 1]); }); await g(B, () => __pot.game.sim.players[0].teleport([8, 7.8, -1])); await A.waitForFunction(() => __pot.game.sim.players.every((p) => p.checkpoint >= 1), null, { timeout: 15000 }); await A.waitForTimeout(1200);
+    await B.reload(); await scr(A, 'lost', 20000); await scr(B, 'title', 60000); await click(B, '#bFriend'); await B.fill('#code', code); await click(B, '#bJoin'); await Promise.all([room(A, 'dining'), room(B, 'dining')]); assert.deepEqual(await g(B, () => [__pot.game.sim.S.chair, __pot.game.sim.players[0].checkpoint]), [1, 1]); log('dropping out and coming back with the same code keeps the room and the progress');
+    // another day: either player can host and carry on
+    for (const [H, F, who] of [[A, B, 'host'], [B, A, 'friend']]) {
+      await Promise.all([H.goto(H.url()), F.goto(F.url())]); await Promise.all([scr(H, 'title', 60000), scr(F, 'title', 60000)]); await click(H, '#bFriend'); await click(H, '#bGetCode'); await scr(H, 'lobby'); const c2 = await H.textContent('#myCode'); await click(F, '#bFriend'); await F.fill('#code', c2); await click(F, '#bJoin'); await H.waitForFunction(() => !document.querySelector('#bStartSaved').disabled, null, { timeout: 20000 });
+      assert.match(await H.textContent('#bStartSaved'), /Continue together in the dining room/); await click(H, '#bStartSaved'); await Promise.all([room(H, 'dining'), room(F, 'dining')]); log('Continue together works when the former', who, 'opens the game');
+    }
+    // the last room so far
+    await g(B, () => { const s = __pot.game.sim; s.S.done = 1; s.emit('levelDone', {}); }); await Promise.all([scr(A, 'end'), scr(B, 'end')]); assert.match(await A.textContent('#endNext'), /living room/); log('finishing the dining room shows what is coming');
+    await b.close(); return console.log('ALL ROOM CHECKS PASSED');
+  }
   // movement crosses over
   const pos = (p, i) => p.evaluate((i) => __pot.game.sim.players[i].pos, i); const x0 = (await pos(A, 0))[2];
   await B.bringToFront(); await B.evaluate(() => { __pot.cam(0, -.2); }); await B.keyboard.down('KeyW'); await A.waitForFunction((x) => __pot.game.sim.players[0].pos[2] - x > 1, x0, { timeout: 10000 }); await B.keyboard.up('KeyW'); await B.waitForTimeout(700);

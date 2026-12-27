@@ -178,11 +178,16 @@ export class Sim {
     this.props.forEach((p, i) => { const z = p.body.isSleeping(); p.awake = z ? (p.awake ?? 0) - 1 : 40; if (p.awake > 0 || (this.tick + i * 7) % 60 < 6) P.push([i, ...p.pos.map(r), ...p.rot.map(r), ...v3(p.body.linvel()).map(r), ...v3(p.body.angvel()).map(r), z ? 1 : 0]); });
     return { S, P };
   }
-  applySnapshot(s) {
-    const smoothKeys = this.level.smooth || [];
+  /** Between two messages from the host, slide everything that moves along with them. t: the host's clock, a moment ago. */
+  playback(t) {
+    const w = this.wave; if (!w?.length) return; while (w.length > 2 && w[1].at <= t) w.shift(); const a = w[0], c = w[1] || a, k = c === a ? 0 : Math.max(0, Math.min(1.25, (t - a.at) / (c.at - a.at || 1)));
+    for (const n in c.v) { const x = a.v[n] ?? c.v[n], y = c.v[n]; this.S[n] = Math.abs(y - x) > .7 ? (k < 1 ? x : y) : x + (y - x) * (k > 1 && (y === 0 || y === 1) ? 1 : k); } // bigger steps are resets, not movement
+  }
+  applySnapshot(s, at) {
+    const smoothKeys = this.level.smooth || []; if (at !== undefined) { const v = {}; for (const k of smoothKeys) if (s.S[k] !== undefined) v[k] = s.S[k]; if (this.wave?.length && at < this.wave.at(-1).at - 500) this.wave = null; (this.wave ??= []).push({ at, v }); if (this.wave.length > 40) this.wave.shift(); }
     for (const k in s.S) {
       if (k.startsWith('art_') && s.S[k] && !this.S[k]) this.emit('artifact', { id: k.slice(4) });
-      if (smoothKeys.includes(k) && this.S[k] !== undefined && Math.abs(this.S[k] - s.S[k]) < 0.25) this.S[k] += (s.S[k] - this.S[k]) * 0.5; else this.S[k] = s.S[k];
+      if (at === undefined || !smoothKeys.includes(k) || this.S[k] === undefined) this.S[k] = s.S[k];
     }
     for (const a of s.P) {
       const pr = this.props[a[0]]; if (!pr) continue;

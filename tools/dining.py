@@ -21,7 +21,7 @@ glass = mat('glass', (.94, .98, .97), .03, alpha=.14)
 led = mat('led', (1, .9, .75), .5, emit=(1, .78, .52), power=14); lampglow = mat('lampglow', (1, .95, .85), .5, emit=(1, .8, .56), power=18)
 linen = mat('linen', (.72, .67, .58), .95); cloth = mat('cloth', (.84, .81, .75), .95); terra = mat('terra', (.70, .33, .22), .95); paper = mat('paper', (.9, .88, .83), .8)
 ceramic = mat('ceramic', (.86, .84, .8), .18, coat=.4); sage = mat('sage', (.42, .5, .42), .3, coat=.3); clay = mat('clay', (.62, .34, .23), .6); rose = mat('rose', (.75, .42, .38), .35)
-icing = mat('icing', (.93, .88, .82), .5, coat=.2); berry = mat('berry', (.55, .04, .07), .22, coat=.6); sponge = mat('cake', (.80, .58, .30), .95); leaf = mat('leaf', (.13, .26, .09), .6); moss = mat('moss', (.17, .27, .11), .95)
+icing = mat('icing', (.93, .88, .82), .5, coat=.2); berry = mat('berry', (.55, .04, .07), .22, coat=.6); sponge = mat('cake', (.80, .58, .30), .95); leaf = mat('leaf', (.13, .26, .09), .6); moss = mat('moss', (.07, .13, .045), .95)
 petals = [mat('petal%d' % i, c, .7) for i, c in enumerate(((.86, .52, .50), (.90, .80, .66), (.88, .86, .82), (.72, .28, .30), (.85, .60, .30)))]
 rubber = mat('rubber', (.05, .05, .055), .8)
 
@@ -69,7 +69,7 @@ def seat(x0, m='m', face=1, z=0, seatm=terra):
         for v in (-1.95, 1.95): b('cl', u - .2, u + .2, 0, 3.2, z + v - .2, z + v + .2, walnut, bevel=.05)
     b('cr', 4.12, 4.38, .5, .8, z - 1.9, z + 1.9, walnut, bevel=.05)
 s0 = len(STATICS); seat(11)
-for z in (-1.6, 1.6): tube('loop', [(15.42, .95, z - .35), (15.85, .95, z - .3), (15.85, .95, z + .3), (15.42, .95, z + .35)], .07, brass, group='m')
+for z in (-1.6, 1.6): tube('loop', [(15.42, .95, z - .35), (15.72, .95, z - .3), (15.72, .95, z + .3), (15.42, .95, z + .35)], .07, brass, group='m'); solid(15.4, 15.64, .86, 1.04, z - .34, z + .34)
 mover('m', 'chair', (13.25, 0, 0), s0)
 box('st1', 17, 19.4, 0, 1.2, 4, 5.4, oak, bevel=.06, friction=.9); box('st2', 17, 19.4, 0, 2.35, 2.6, 4, oak, bevel=.06, friction=.9); box('st3', 17.1, 19.3, 1.2, 1.24, 4.1, 5.35, rubber, bevel=0, col=False); box('st4', 17.1, 19.3, 2.35, 2.39, 2.7, 3.95, rubber, bevel=0, col=False)
 for x in (-7.5, .2, 6.6): # chairs along the window side stay pushed in; their backs stand clear of the table
@@ -92,13 +92,13 @@ plates(12.4, .1, 1.05, 14, .15); plates(10.5, .1, .85, 8, .13, ceramic, rose)
 s0 = len(STATICS); box('kb', 6.2, 10.9, T + .54, T + .66, 1.95, 3.25, silver, group='m', bevel=.05, col=False); box('kh', 10.9, 13.2, T + .5, T + .7, 2.05, 3.15, walnut, group='m', bevel=.09, col=False)
 for x in (11.4, 12.7): cyl('riv', x, T + .69, T + .72, 2.6, .1, brass, group='m', bevel=.01, col=False)
 solid(6.2, 13.2, T + .52, T + .68, 1.95, 3.25, friction=.9); mover('m', 'knife', (9.7, T + .6, 2.6), s0)
-bpy.ops.mesh.primitive_torus_add(major_radius=.36, minor_radius=.1, major_segments=48, minor_segments=14, location=P(9.7, T + .28, 2.6), rotation=(pi / 2, 0, 0)); o = bpy.context.object; o.scale = (1, 5.5, .8); finish(o, brass, 'room', smooth=True) # napkin ring
+bpy.ops.mesh.primitive_torus_add(major_radius=.36, minor_radius=.1, major_segments=48, minor_segments=14, location=P(9.7, T + .27, 2.6), rotation=(pi / 2, 0, 0)); o = bpy.context.object; o.scale = (1, .58, 5.2); finish(o, brass, 'room', smooth=True) # napkin ring
 solid(9.45, 9.95, T, T + .4, 2.1, 3.1)
 CS = (7.4, -2.1)
 lathe('stand', [(0, 0), (.82, 0), (.82, .08), (.5, .22), (.2, .6), (.16, 1.2), (.3, 1.5), (.16, 1.8), (.16, 4.2), (.5, 4.72), (1.9, 4.86), (2.0, 5.02), (1.9, 5.0), (0, 4.98)], (CS[0], T, CS[1]), ceramic); solidc(CS[0], T, T + .2, CS[1], .8); solidc(CS[0], T, T + 4.7, CS[1], .3); solidc(CS[0], T + 4.72, T + 5, CS[1], 2.0, tag='soft', friction=.9)
 for i in range(7): # a border of strawberries, open where you land
     a = pi * (.5 + (i + .5) / 7) ; x, z = CS[0] + 1.68 * math.cos(a + pi / 2), CS[1] - 1.68 * abs(math.sin(a + pi / 2)) if 0 else CS[1] + 1.68 * math.sin(a + pi / 2)
-    if z < CS[1] - .1: lathe('berry', [(0, 0), (.1, .04), (.21, .22), (.2, .36), (.1, .43), (0, .44)], (x, T + 5, z), berry, seg=20)
+    if z < CS[1] - .1: lathe('berry', [(0, 0), (.1, .04), (.21, .22), (.2, .36), (.1, .43), (0, .44)], (x, T + 5, z), berry, seg=20); solidc(x, T + 5, T + 5.38, z, .17)
 for i in range(4): # menu card: four panels that fold up like a fan
     s0 = len(STATICS); a = [-5.4, -2.7, 0, 2.7][i]; box('mc', 4.34, 4.46, T, T + 7, a, a + 2.7, paper, group='m', bevel=.02); box('mcl', 4.3, 4.34, T + .5, T + 6.5, a + .3, a + 2.4, rose if i % 2 else sage, group='m', bevel=0, col=False); box('mcr', 4.27, 4.31, T + .7, T + 6.3, a + .5, a + 2.2, paper, group='m', bevel=0, col=False)
     box('mcb', 4.46, 4.49, T + .5, T + 6.5, a + .3, a + 2.4, rose if i % 2 else sage, group='m', bevel=0, col=False); mover('m', f'card{i}', (4.4, T, a), s0)
@@ -112,8 +112,30 @@ for k in range(4):
         o = box(nm, r0, r1, T + y0, T + y1, -h, h, m1, group='m', bevel=.02, col=False); o.matrix_world = Matrix.Rotation(a, 4, 'Z') @ o.matrix_world
     collide(type='box', pos=(1.75 * c, T + 2.8, -1.75 * s), half=(1.63, 2.75, .07), quat=[0, math.sin(a / 2), 0, math.cos(a / 2)])
 mover('m', 'tray', (0, T, 0), s0)
-def flower(x, y, z, r, m1):
-    lathe('fl', [(0, -.05), (r * .5, 0), (r, r * .35), (r * .92, r * .5), (r * .6, r * .36), (r * .68, r * .62), (r * .4, r * .5), (r * .36, r * .72), (0, r * .6)], (x, y, z), m1, seg=14, group='decor')
+def flower(at, out, r, m1):
+    """A little ruffled rose at `at`, facing `out` (game axes)."""
+    q = Vector((0, 0, 1)).rotation_difference(P(*out)); spin = R.uniform(0, 6)
+    def go(bm):
+        for n, w, tilt, lift in ((6, .62, .35, 0), (5, .5, .85, .03), (4, .36, 1.25, .06)):
+            for k in range(n):
+                a = spin + n * .7 + k * 2 * pi / n; c, s_ = math.cos(a), math.sin(a); rows = []
+                for t, wid in ((.08, .25), (.6, 1), (1, .62)):
+                    d = r * t * math.cos(tilt * t) * (1 if n == 6 else .8); h = r * (t * math.sin(tilt * t) + lift - (.12 if t == 1 and n == 6 else 0)); hw = r * w * wid
+                    rows.append([bm.verts.new(q @ Vector((c * d - s_ * hw * u, s_ * d + c * hw * u, h + r * .1 * u * u))) for u in (-1, 0, 1)])
+                for x, y in zip(rows, rows[1:]):
+                    for u in range(2): bm.faces.new([x[u], y[u], y[u + 1], x[u + 1]])
+    finish(bl._mesh('fl', go, at), m1, 'flora', smooth=True)
+def leaves(sz):
+    def go(bm):
+        for _ in range(4200):
+            a = math.radians(R.uniform(39.5, 140.5)); c, s_ = math.cos(a), math.sin(a) * sz; k = R.random()
+            if k < .4: at, out = (3.6 * c, R.uniform(.05, 5.6), 3.6 * s_), Vector((-c, .3, -s_))
+            elif k < .6: rr = R.uniform(3.6, 5.05); at, out = (rr * c, 5.6, rr * s_), Vector((0, 1, 0))
+            elif k < .86: at, out = (5.06 * c, R.uniform(.05, 5.6), 5.06 * s_), Vector((c, .3, s_))
+            else: e = R.choice((40, 140)); a = math.radians(e); rr = R.uniform(3.6, 5.08); at, out = (rr * math.cos(a), R.uniform(.05, 5.6), rr * math.sin(a) * sz), Vector((1 if e == 40 else -1, .25, -.7 * sz))
+            o = P(*(out + Vector([R.uniform(-.7, .7) for _ in range(3)]))).normalized(); u = o.orthogonal().normalized(); u = (Matrix.Rotation(R.uniform(0, 6.3), 3, o) @ u); v = o.cross(u); L = R.uniform(.16, .3); b = P(*at)
+            q = [bm.verts.new(b + x) for x in (u * -L * .5, v * L * .34 + o * .05, u * L * .7 + o * .1, v * -L * .34 + o * .05)]; bm.faces.new(q)
+    finish(bl._mesh('lv', go, (0, T, 0)), leaf, 'flora')
 for sz in (-1, 1): # clipped hedges round the turntable, out past the table edge
     for k in range(5):
         a = math.radians(50 + 20 * k); c, s = math.cos(a), math.sin(a) * sz; collide(type='box', pos=(4.32 * c, T + 2.8, 4.32 * s), half=(.72, 2.8, .82), quat=[0, math.sin(-a * sz / 2), 0, math.cos(-a * sz / 2)])
@@ -129,12 +151,14 @@ for sz in (-1, 1): # clipped hedges round the turntable, out past the table edge
         for i in (0, N):
             for j in range(H): bm.faces.new([ins[i][j], ins[i][j + 1], out[i][j + 1], out[i][j]])
     finish(bl._mesh('hedge', hedge, (0, T, 0)), moss, 'decor', smooth=True)
-    for i in range(150):
+    leaves(sz)
+    for i in range(130):
         a = math.radians(R.uniform(39, 141)); c, s = math.cos(a), math.sin(a) * sz; k = R.random()
-        if k < .38: x, z, y = 3.56 * c, 3.56 * s, T + R.uniform(.3, 5.5)
-        elif k < .62: rr = R.uniform(3.7, 5); x, z, y = rr * c, rr * s, T + 5.58
-        else: x, z, y = 5.08 * c, 5.08 * s, T + R.uniform(.3, 5.5)
-        flower(x, y, z, R.uniform(.17, .42), R.choice(petals))
+        if k < .38: x, z, y, o = 3.6 * c, 3.6 * s, T + R.uniform(.3, 5.4), (-c, .25, -s)
+        elif k < .52: rr = R.uniform(3.7, 5); x, z, y, o = rr * c, rr * s, T + 5.62, (R.uniform(-.3, .3), 1, R.uniform(-.3, .3))
+        elif k < .68: e = R.choice((40, 140)); a = math.radians(e); rr = R.uniform(3.8, 4.95); x, z, y, o = rr * math.cos(a), rr * math.sin(a) * sz, T + R.uniform(.3, 5.4), (.8 if e == 40 else -.8, .2, -.6 * sz)
+        else: x, z, y, o = 5.08 * c, 5.08 * s, T + R.uniform(.3, 5.4), (c, .25, s)
+        flower((x, y, z), o, R.uniform(.26, .5), R.choice(petals))
 
 # ---- settings and food along the edges ------------------------------------------
 def goblet(x, z, h=2.2): lathe('gob', [(0, 0), (.42, 0), (.42, .04), (.07, .12), (.05, h * .45), (.16, h * .5), (.42, h * .68), (.44, h * .85), (.37, h), (.34, h), (.4, h * .84), (.38, h * .7), (.1, h * .53), (0, h * .52)], (x, T, z), glass, group='glass'); solidc(x, T, T + h, z, .42)
@@ -149,7 +173,7 @@ lathe('bread', [(0, 0), (.9, 0), (1.15, .3), (1.05, .75), (.6, 1.05), (0, 1.12)]
 
 # ---- 4. lamp that swings, bar, drawbridge -----------------------------------------
 s0 = len(STATICS); LY = 8.3; lathe('lampd', [(0, .02), (1.28, .02), (1.3, -.04), (1.28, -.12), (1.1, -.14), (1.06, -.09), (0, -.09)], (-16.8, LY, 0), brass, group='m'); cyl('lampg', -16.8, LY - .13, LY - .09, 0, 1.05, lampglow, group='m', bevel=0, col=False)
-solidc(-16.8, LY - .14, LY + .02, 0, 1.3, friction=.95, tag='lamp'); cyl('lampr', -16.8, LY, 26.6, 0, .045, black, group='m', bevel=0, col=False, seg=12); solidc(-16.8, LY, 14, 0, .06)
+solidc(-16.8, LY - .14, LY + .02, 0, 1.3, friction=.95, tag='lamp'); cyl('lampr', -16.8, LY, 26.6, 0, .045, black, group='m', bevel=0, col=False, seg=12); solidc(-16.8, LY, 26, 0, .06)
 mover('m', 'lamp', (-16.8, LY, 0), s0); cyl('rose', -16.8, 26.4, 27, 0, .5, brass, col=False)
 for x, y, r in ((-6.5, 16.6, 1.7), (7.5, 17.4, 1.7)): lathe('lampx', [(0, .02), (r, .02), (r + .02, -.05), (r, -.14), (r * .8, -.16), (r * .78, -.1), (0, -.1)], (x, y, 0), brass, col=1); cyl('lxg', x, y - .15, y - .1, 0, r * .77, lampglow, bevel=0, col=False); cyl('lxr', x, y, 27, 0, .04, black, bevel=0, col=False, seg=12); cyl('lxt', x, 26.5, 27, 0, .45, brass, col=False)
 box('bar', -28, -23.25, .7, BAR - .25, -4.3, 4.3, walnut, bevel=.05, col=False); box('bark', -28, -23.6, 0, .7, -4.1, 4.1, black, bevel=0, col=False); box('bart', -28, -23.1, BAR - .28, BAR, -4.5, 4.5, marble, bevel=.05, col=False); solid(-28, -23.15, 0, BAR, -4.45, 4.45, tag='soft')
@@ -172,7 +196,7 @@ box('rec', 4.6, 8.4, SIDE, SIDE + .75, -19.6, -18.0, walnut, bevel=.08, tag='sof
 lathe('vase', [(0, 0), (.62, 0), (.7, .08), (.95, .9), (.9, 1.7), (.42, 2.5), (.36, 2.9), (.46, 3.15), (.38, 3.12), (.29, 2.9), (0, 2.6)], (-6.6, SIDE, -19.0), sage, col=1); lathe('vase2', [(0, 0), (.5, 0), (.8, .5), (.7, 1.1), (.3, 1.5), (.35, 1.7), (.25, 1.68), (0, 1.3)], (-5.0, SIDE, -19.2), clay, col=1)
 s0 = len(STATICS); LX, LZ = 17.9, -17.6
 cyl('gon', LX, SIDE - .25, SIDE, LZ, 1.8, walnut, group='m', bevel=.06, col=False); solidc(LX, SIDE - .25, SIDE, LZ, 1.8, friction=.95, tag='lantern'); cyl('bur', LX, SIDE, SIDE + .55, LZ, .3, brass, group='m', bevel=.06)
-for k in range(4): a = pi / 4 + k * pi / 2; tube('lr', [(LX + 1.7 * math.cos(a), SIDE, LZ + 1.7 * math.sin(a)), (LX + 1.75 * math.cos(a), SIDE + 2, LZ + 1.75 * math.sin(a)), (LX + 1.5 * math.cos(a), SIDE + 3.9, LZ + 1.5 * math.sin(a))], .04, brass, group='m')
+for k in range(4): a = pi / 4 + k * pi / 2; tube('lr', [(LX + 1.7 * math.cos(a), SIDE, LZ + 1.7 * math.sin(a)), (LX + 1.75 * math.cos(a), SIDE + 2, LZ + 1.75 * math.sin(a)), (LX + 1.5 * math.cos(a), SIDE + 3.9, LZ + 1.5 * math.sin(a))], .04, brass, group='m'); solidc(LX + 1.72 * math.cos(a), SIDE, SIDE + 3.9, LZ + 1.72 * math.sin(a), .07)
 bpy.ops.mesh.primitive_torus_add(major_radius=1.5, minor_radius=.05, major_segments=56, minor_segments=8, location=P(LX, SIDE + 3.9, LZ)); finish(bpy.context.object, brass, 'm', smooth=True); solidc(LX, SIDE + 3.9, SIDE + 8, LZ, 1.7)
 mover('m', 'lantern', (LX, SIDE, LZ), s0)
 box('cab', 20.05, 27.98, .7, CAB - .25, -20, -14.15, blue, bevel=.03, col=False); box('cabk', 20.3, 28, 0, .7, -20, -14.5, black, bevel=0, col=False); box('cabt', 20, 28, CAB - .28, CAB, -20, -14, oak, bevel=.05, col=False); solid(20, 28, 0, CAB, -20, -14, tag='soft')
@@ -196,9 +220,27 @@ for a, n, h in (('seadogs_compass', 'art_compass', .8), ('lambis_shell', 'art_sh
     if not os.path.isdir(f'{PH}/models/{a}'): print('MISSING', a); continue
     o = model(a, 0, 0, 0, height=h, group='f', col=None); o.name = n; GROUP['f'].remove(o); c, _ = bounds(o); o.data.transform(Matrix.Translation(-(P(*c)))); o.location = P(0, -30, 0); o['kind'] = 'art'
 
+# a big calm abstract picture over the sideboard: shapes only
+box('art0', -4.2, 6.2, 11.2, 18.8, -19.9, -19.72, paper, bevel=.02, col=False)
+for q in ((-4.35, -4.2, 11.05, 18.95), (6.2, 6.35, 11.05, 18.95), (-4.35, 6.35, 11.05, 11.2), (-4.35, 6.35, 18.8, 18.95)): box('artf', q[0], q[1], q[2], q[3], -19.92, -19.62, brass, bevel=.02, col=False)
+def disc(x, y, r, m1, d, a0=0, a1=2 * pi):
+    def go(bm): v = [bm.verts.new((0, 0, 0))] + [bm.verts.new((r * math.cos(a0 + (a1 - a0) * i / 48), 0, r * math.sin(a0 + (a1 - a0) * i / 48))) for i in range(49)]; [bm.faces.new([v[0], v[i], v[i + 1]]) for i in range(1, 49)]
+    finish(bl._mesh('disc', go, (x, y, -19.72 + d)), m1, 'room')
+disc(-.4, 12.4, 3.1, terra, .01, 0, pi); disc(-.4, 12.4, 2.3, paper, .015, 0, pi); disc(-.4, 12.4, 1.6, rose, .02, 0, pi); disc(3.2, 16.2, 1.5, petals[4], .012); disc(-2.3, 16.6, .7, sage, .012); box('artl', -3.3, 5.3, 12.28, 12.4, -19.71, -19.69, blue, bevel=0, col=False)
+# linen curtains gathered at both ends of the garden windows
+def curtain(z0, z1):
+    def go(bm):
+        n = 90; top = []; bot = []
+        for i in range(n + 1): u = i / n; w = .32 * math.sin(u * 44) + .1 * math.sin(u * 19); z = z0 + (z1 - z0) * u; top.append(bm.verts.new((27.3 + w * .8, -z, 25.6))); bot.append(bm.verts.new((27.3 + w * 1.15, -z, .12)))
+        for i in range(n): bm.faces.new([top[i], bot[i], bot[i + 1], top[i + 1]])
+    o = bl._mesh('curt', go)
+    if sum(f.normal.x for f in o.data.polygons) > 0: o.data.flip_normals()
+    finish(o, linen, 'room', smooth=True)
+for a, b in ((-13.9, -10.2), (14.2, 18.4)): solid(26.95, 28, 0, 25, a, b)
+curtain(-13.9, -10.2); curtain(14.2, 18.4); cyl('crod', 27.3, 25.75 - 16.4, 25.75 + 16.4, 2.4, .09, brass, axis='z', col=False)
 write_geo(os.path.join(HERE, '..', 'src', 'levels', 'house', 'dining.geo.json'))
 print('GEO', len(STATICS), 'statics', len(MOVERS), 'movers', len(PROPS), 'props', {k: len(v) for k, v in GROUP.items()})
-for g in ('room', 'decor'): join_group(g)
+for g in ('room', 'decor', 'flora'): join_group(g)
 o = join_group('glass'); o.name = 'glass'
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'dining.blend'))
 for o in bpy.data.objects: print(o.name, o.type, len(o.data.polygons) if o.type == 'MESH' else '')

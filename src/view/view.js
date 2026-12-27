@@ -68,7 +68,7 @@ export class View {
     const real = this.scene; this.levelGroup = new THREE.Group(); real.add(this.levelGroup);
     this.levelUpdate = levelView({ scene: this.levelGroup, env: this.env, nodes: this.nodes, grains: this.grains }, sim);
     this.arts = sim.artifacts.map((a) => {
-      const n = this.nodes['art_' + a.id], g = new THREE.Group(); if (n) { n.position.set(0, 0, 0); g.add(n); n.visible = true; }
+      const n = this.nodes['art_' + a.id], g = new THREE.Group(); if (n) { n.position.set(0, 0, 0); g.add(n); n.visible = true; n.updateWorldMatrix(true, true); n.position.sub(new THREE.Box3().setFromObject(n).getCenter(new THREE.Vector3())); }
       const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex(), color: '#ffd9a0', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .55 })); halo.scale.setScalar(3); g.add(halo);
       g.position.set(...a.pos); this.levelGroup.add(g); return { a, g, halo, k: 1 };
     });
