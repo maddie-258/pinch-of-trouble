@@ -1,12 +1,15 @@
 // Two real browsers, a local matching server, real peer-to-peer data and a fake microphone.
-// node tests/online.e2e.cjs   (needs a built site: npm run build)
+// node tests/online.e2e.cjs [direct|relay|blocked]   (needs a built site: npm run build)
+//   direct: the computers reach each other.  relay: direct links refused, everything passes a relay.  blocked: no way through, so the player gets an explanation.
 const { chromium } = require('playwright'); const { spawn } = require('node:child_process'); const assert = require('node:assert/strict');
+const MODE = process.argv[2] || 'direct', K = { direct: 0, relay: 1, blocked: 2 }[MODE], BROKER = 9123 + K, WEB = 4180 + K, TURN = 3490 + K * 10;
 const procs = []; const run = (c, a) => { const p = spawn(c, a, { stdio: 'ignore' }); procs.push(p); return p; };
 const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'];
 const log = (...a) => console.log('ok  ', ...a);
 (async () => {
-  run('node', ['-e', "require('peer').PeerServer({ port: 9123, host: '127.0.0.1', path: '/' })"]); run('node_modules/.bin/vite', ['preview', '--port', '4180', '--strictPort', '--host', 'localhost', '--bypass-lock']); for (const u of ['http://localhost:4180/', 'http://127.0.0.1:9123/']) for (let i = 0; ; i++) { try { await fetch(u); break; } catch (e) { if (i > 40) throw e; await new Promise((r) => setTimeout(r, 400)); } }
-  const b = await chromium.launch({ args }), page = async (q = '') => { const c = await b.newContext({ viewport: { width: 480, height: 320 }, permissions: ['microphone'] }); await c.addInitScript(() => { if (!localStorage.getItem('pot.cfg')) localStorage.setItem('pot.cfg', JSON.stringify({ sens: 1, inv: false, quality: 'low', voice: 1 })); }); const p = await c.newPage(); p.on('pageerror', (e) => { console.log('PAGEERROR', e.message, (e.stack || '').split('\n')[1]); process.exitCode = 1; }); await p.goto('http://localhost:4180/?nodraw&broker=9123' + q); await p.waitForFunction(() => document.body.dataset.screen === 'title', null, { timeout: 60000 }); return p; };
+  if (MODE !== 'direct') run('node', ['-e', `new (require('node-turn'))({ listeningPort: ${TURN}, listeningIps: ['127.0.0.1'], relayIps: ['127.0.0.1'], minPort: ${50000 + K * 2000}, maxPort: ${51900 + K * 2000}, authMech: 'long-term', credentials: { test: 'test' }, realm: 'test' }).start()`]);
+  run('node', ['-e', `require('peer').PeerServer({ port: ${BROKER}, host: '127.0.0.1', path: '/' })`]); run('node_modules/.bin/vite', ['preview', '--port', String(WEB), '--strictPort', '--host', 'localhost', '--bypass-lock']); for (const u of [`http://localhost:${WEB}/`, `http://127.0.0.1:${BROKER}/`]) for (let i = 0; ; i++) { try { await fetch(u); break; } catch (e) { if (i > 40) throw e; await new Promise((r) => setTimeout(r, 400)); } }
+  const b = await chromium.launch({ args }), page = async (q = '') => { const c = await b.newContext({ viewport: { width: 480, height: 320 }, permissions: ['microphone'] }); await c.addInitScript(() => { if (!localStorage.getItem('pot.cfg')) localStorage.setItem('pot.cfg', JSON.stringify({ sens: 1, inv: false, quality: 'low', voice: 1 })); }); const p = await c.newPage(); p.on('pageerror', (e) => { console.log('PAGEERROR', e.message, (e.stack || '').split('\n')[1]); process.exitCode = 1; }); await p.goto(`http://localhost:${WEB}/?nodraw&broker=${BROKER}${MODE === 'direct' ? '' : `&route=relay&turn=${TURN}`}${MODE === 'blocked' ? '&turnpass=wrong' : ''}` + q); await p.waitForFunction(() => document.body.dataset.screen === 'title', null, { timeout: 60000 }); return p; };
   const scr = (p, s, t = 20000) => p.waitForFunction((s) => document.body.dataset.screen === s, s, { timeout: t });
   const click = (p, sel) => p.evaluate((s) => document.querySelector(s).click(), sel);
   const [A, B] = await Promise.all([page(), page()]); log('two browsers loaded');
@@ -14,7 +17,17 @@ const log = (...a) => console.log('ok  ', ...a);
   await click(B, '#bFriend'); await B.fill('#code', 'zzzzzz'); await click(B, '#bJoin'); await B.waitForFunction(() => /No game is open/.test(document.querySelector('#friendMsg').textContent), null, { timeout: 20000 }); log('wrong code explained');
   // host and join
   await click(A, '#bFriend'); await click(A, '#bGetCode'); await scr(A, 'lobby'); const code = await A.textContent('#myCode'); assert.match(code, /^[A-Z2-9]{6}$/); log('got a code', code);
+  if (MODE === 'blocked') {
+    await B.fill('#code', code); await click(B, '#bJoin'); const said = (p, sel, re) => p.waitForFunction(([s, r]) => new RegExp(r).test(document.querySelector(s).textContent), [sel, re], { timeout: 45000 });
+    await Promise.all([said(B, '#friendMsg', 'something is blocking'), said(A, '#lobbyMsg', 'something is blocking')]); log('both players are told what is wrong');
+    for (const [p, side] of [[B, 'joining'], [A, 'hosting']]) {
+      await p.evaluate(() => { navigator.clipboard.writeText = async (t) => { window.copied = t; }; [...document.querySelectorAll('.report')].find((b) => b.offsetParent).click(); }); const r = await p.evaluate(() => window.copied); if (side === 'joining') console.log(r.replace(/^/gm, '      '));
+      assert.match(r, new RegExp('Side: ' + side)); assert.match(r, /relay error 4\d\d/); assert.doesNotMatch(r, /\d+\.\d+\.\d+\.\d+|[0-9a-f]+:[0-9a-f]+:[0-9a-f]*:|\.local/i); assert.ok(!r.includes(code)); }
+    log('the report names the cause and holds no address or code'); await b.close(); return console.log('ALL BLOCKED CHECKS PASSED');
+  }
   await B.fill('#code', ' ' + code.toLowerCase()); await click(B, '#bJoin'); await scr(B, 'lobby'); await A.waitForFunction(() => !document.querySelector('#bStart').disabled); log('friend joined with the code');
+  const routes = (p) => p.evaluate(async () => { const out = []; for (const c of [__pot.net.r, __pot.net.u, __pot.net.callOut]) { if (!c?.peerConnection) continue; const m = new Map(); (await c.peerConnection.getStats()).forEach((v) => m.set(v.id, v)); for (const v of m.values()) if (v.type === 'candidate-pair' && v.nominated && v.state === 'succeeded') out.push(m.get(v.localCandidateId).candidateType); } return out; });
+  if (MODE === 'relay') { await B.waitForTimeout(500); const r = [...await routes(A), ...await routes(B)]; assert.ok(r.length >= 2 && r.every((x) => x === 'relay'), 'routes ' + r); log('every link goes through the relay', r.join(' ')); }
   // third player is turned away
   const C = await page(); await click(C, '#bFriend'); await C.fill('#code', code); await click(C, '#bJoin'); await C.waitForFunction(() => /already has two/.test(document.querySelector('#friendMsg').textContent), null, { timeout: 20000 }); log('third player turned away'); await C.close();
   // friend picks salt, then the host starts
@@ -39,5 +52,5 @@ const log = (...a) => console.log('ok  ', ...a);
   // friend vanishes and comes back with the same code
   await B.reload(); await scr(A, 'lost', 20000); log('host is told the friend dropped'); await scr(B, 'title', 60000); assert.equal(await B.evaluate(() => __pot.sound.musicOn), false); log('music choice remembered');
   await click(B, '#bFriend'); await B.fill('#code', code); await click(B, '#bJoin'); await scr(B, 'play', 25000); await scr(A, 'play', 25000); assert.equal(await B.evaluate(() => __pot.game.sim.S.bread), 1); log('same code brings them back with progress kept');
-  await b.close(); console.log('ALL ONLINE CHECKS PASSED');
+  await b.close(); console.log(`ALL ONLINE CHECKS PASSED (${MODE})`);
 })().catch((e) => { console.log('FAILED', e.message.slice(0, 700)); process.exitCode = 1; }).finally(() => { procs.forEach((p) => p.kill()); setTimeout(() => process.exit(), 300); });

@@ -2,6 +2,10 @@
 // PeerJS's public service only introduces the two browsers by code; the game itself flows directly between them.
 import { Peer } from 'peerjs';
 import { VERSION } from '../version.js';
+import { options } from './relay.js';
+import { Probe } from './probe.js';
+
+const PATIENCE = 30000; // a relayed link on a slow network can take well over ten seconds
 
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
 const PREFIX = 'pinch-of-trouble-v1-';
@@ -10,14 +14,10 @@ export const makeCode = () => Array.from(crypto.getRandomValues(new Uint32Array(
 export const cleanCode = (s) => (s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE_LENGTH);
 export const validCode = (s) => s.length === CODE_LENGTH && [...s].every((c) => ALPHABET.includes(c));
 
-function options() {
-  const q = new URLSearchParams(location.search).get('broker'); // local tests only
-  return q && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? { host: location.hostname, port: +q, path: '/', secure: false, config: { iceServers: [] } } : {};
-}
 const token = () => { let t = null; try { t = sessionStorage.getItem('pot.token'); if (!t) sessionStorage.setItem('pot.token', t = makeCode() + makeCode()); } catch { t = makeCode() + makeCode(); } return t; };
 
 export class Net extends EventTarget {
-  constructor() { super(); this.peer = null; this.r = null; this.u = null; this.isHost = false; this.code = ''; this.up = false; this.lastHeard = 0; this.closed = false; this.friendToken = null; this.seq = 0; this.heard = 0; this.rtt = 0; }
+  constructor() { super(); this.peer = null; this.r = null; this.u = null; this.isHost = false; this.code = ''; this.up = false; this.lastHeard = 0; this.closed = false; this.friendToken = null; this.seq = 0; this.heard = 0; this.rtt = 0; this.report = ''; }
   fire(type, detail) { this.dispatchEvent(new CustomEvent(type, { detail })); }
   on(type, fn) { this.addEventListener(type, (e) => fn(e.detail)); return this; }
 
@@ -57,16 +57,17 @@ export class Net extends EventTarget {
       const meta = { token: token(), v: VERSION }, id = PREFIX + this.code.toLowerCase();
       const r = this.peer.connect(id, { label: 'r', reliable: true, serialization: 'json', metadata: meta });
       const u = this.peer.connect(id, { label: 'u', reliable: false, serialization: 'json', metadata: meta });
-      let done = false;
-      const fail = (e) => { if (done) return; done = true; clearTimeout(t); this.removeEventListener('peererror', pe); r.close(); u.close(); rej(e); };
-      const pe = (e) => fail(e.detail); const t = setTimeout(() => fail({ type: 'timeout' }), 15000);
+      let done = false; const probe = new Probe(r.peerConnection, 'joining', () => this.fire('found'));
+      const fail = (e) => { if (done) return; done = true; clearTimeout(t); probe.stop(); this.report = probe.report(e.type); this.removeEventListener('peererror', pe); r.close(); u.close(); rej(e); };
+      const pe = (e) => fail(e.detail); const t = setTimeout(() => fail({ type: probe.answered ? 'blocked' : 'noanswer' }), PATIENCE);
       this.addEventListener('peererror', pe);
       r.on('data', (m) => {
         if (m.t === 'full' || m.t === 'version') return fail({ type: m.t });
-        if (m.t === 'welcome' && !done) { done = true; clearTimeout(t); this.removeEventListener('peererror', pe); this.r = r; this.u = u; this.setUp(true); res(); }
+        if (m.t === 'welcome' && !done) { done = true; clearTimeout(t); probe.stop(); this.removeEventListener('peererror', pe); this.r = r; this.u = u; this.setUp(true); res(); }
         else if (this.r === r) this.receive(m);
       });
       u.on('data', (m) => this.u === u && this.receiveFast(m));
+      r.on('error', (e) => fail({ type: e.type === 'negotiation-failed' ? 'blocked' : 'closed' }));
       r.on('close', () => { fail({ type: 'closed' }); if (this.r === r) this.lose(); });
     });
   }
@@ -74,6 +75,10 @@ export class Net extends EventTarget {
   /** Host side: exactly one friend at a time; the same friend may come back. */
   accept(c) {
     const m = c.metadata || {};
+    if (c.label === 'r' && !this.up) { // tell the waiting host too, and explain if it goes wrong on this side
+      const probe = new Probe(c.peerConnection, 'hosting'), end = (bad) => { if (!t) return; clearTimeout(t); t = 0; probe.stop(); if (bad && !this.up && !this.closed) { this.report = probe.report('blocked'); this.fire('missed'); } };
+      let t = setTimeout(() => end(true), PATIENCE); this.fire('found'); c.on('open', () => end(false)); c.on('error', () => end(true)); c.on('close', () => end(true));
+    }
     c.on('open', () => {
       if (m.v !== VERSION) { c.send({ t: 'version' }); return setTimeout(() => c.close(), 500); }
       const free = !this.friendToken || this.friendToken === m.token || !this.up;

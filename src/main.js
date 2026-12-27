@@ -51,11 +51,12 @@ $('sMusic').oninput = (e) => { sound.setVolume('music', +e.target.value); if (!s
 const saveCfg = () => mem.set('cfg', cfg); $('sVoice').oninput = (e) => { cfg.voice = +e.target.value; if (voice) voice.el.volume = cfg.voice; saveCfg(); }; $('sSens').oninput = (e) => { cfg.sens = +e.target.value; saveCfg(); }; $('sInv').onchange = (e) => { cfg.inv = e.target.checked; saveCfg(); }; $('sQual').onchange = (e) => { cfg.quality = e.target.value; view.auto = 1; view.setQuality(cfg.quality); saveCfg(); };
 
 // ---- friend: codes, lobby ----------------------------------------------------
-const WHY = { 'peer-unavailable': 'No game is open with that code. Check it with your friend, and make sure their page is still open.', full: 'That game already has two players.', version: 'One of you has an older copy of the game. Both refresh the page and try again.', timeout: 'Found your friend, but the two computers could not connect. A school or office network may be blocking it. Try a home network or phone hotspot.', closed: 'The connection closed before the game could start. Try once more.' };
+const WHY = { 'peer-unavailable': 'No game is open with that code. Check it with your friend, and make sure their page is still open.', full: 'That game already has two players.', version: 'One of you has an older copy of the game. Both refresh the page and try again.', blocked: 'Found your friend, but something is blocking the link between your two computers. Turn off any VPN, refresh both pages and try again. If it still fails, copy the report below and send it to the game\'s maker.', noanswer: 'Your friend\'s page did not answer. Ask them to keep it open in front, then try again.', closed: 'The connection closed before the game could start. Try once more.' };
 const why = (e) => WHY[e?.type] || 'Could not reach the matching service. Check your internet connection and try again.';
 function newNet() {
   net?.close(); voice?.close(); net = new Net(); voice = new Voice(net); voice.el.volume = cfg.voice; voice.onUpdate = drawMic; friendFinish = 'classic';
-  const mine = net; net.on('msg', (m) => mine === net && onMsg(m)); net.on('up', () => mine === net && onUp()); net.on('down', () => mine === net && onDown()); net.on('bye', () => mine === net && friendLeft()); drawMic();
+  const mine = net; net.on('msg', (m) => mine === net && onMsg(m)); net.on('up', () => mine === net && onUp()); net.on('down', () => mine === net && onDown()); net.on('bye', () => mine === net && friendLeft()); net.on('found', () => { if (mine !== net || game || net.up) return; setReport(''); $(net.isHost ? 'lobbyMsg' : 'friendMsg').textContent = 'Found your friend, connecting…'; });
+  net.on('missed', () => { if (mine !== net || game) return; $('lobbyMsg').textContent = WHY.blocked; setReport(net.report); }); setReport(''); drawMic();
 }
 function closeNet() { voice?.close(); net?.close(); voice = net = null; ses.set('host', null); drawMic(); }
 $('bFriend').onclick = () => { $('friendMsg').textContent = ''; show('friend'); $('code').focus(); };
@@ -65,8 +66,11 @@ $('joinForm').onsubmit = async (e) => {
   if (!validCode(code)) { $('friendMsg').textContent = code.length < 6 ? 'Codes have 6 letters and numbers.' : 'That code has a character we never use. Look again: there is no O, 0, I, 1 or L.'; return; }
   busy(true); $('friendMsg').textContent = 'Looking for your friend…'; newNet(); const n = net;
   try { await n.join(code); if (n !== net) return; $('codeBox').hidden = true; $('lobbyTitle').textContent = 'You are in'; drawLobby(); if (!game) show('lobby'); }
-  catch (err) { if (n === net) { $('friendMsg').textContent = why(err); closeNet(); } } finally { busy(false); }
+  catch (err) { if (n === net) { $('friendMsg').textContent = why(err); setReport(/blocked|noanswer|closed/.test(err?.type) ? n.report : ''); closeNet(); } } finally { busy(false); }
 };
+let report = ''; const reportButtons = [...document.querySelectorAll('.report')];
+function setReport(r) { report = r; reportButtons.forEach((b) => { b.hidden = !r; b.textContent = 'Copy report'; }); }
+reportButtons.forEach((b) => { b.onclick = async () => { try { await navigator.clipboard.writeText(report); b.textContent = 'Report copied'; } catch { prompt('Copy this report:', report); } }; });
 const busy = (b) => { $('bJoin').disabled = $('bGetCode').disabled = b; };
 async function openGame(code) {
   busy(true); $('friendMsg').textContent = 'Getting a code…'; show('friend'); newNet(); const n = net; n.reclaim = !!code;
