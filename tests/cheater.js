@@ -15,13 +15,26 @@ export const GATES = {
   floor: { set: B, cp: 3, from: [5, 9, -15], to: [0, 0, 12], past: (f, S) => f[1] < 1 && !S.open },
   floorIsland: { set: H, cp: 7, from: [2, 9.2, 4.5], to: [0, 0, 12], past: (f, S) => f[1] < 1 && !S.open },
 };
+const T = 7.2, tb = (f) => f[1] > T - .3 && Math.abs(f[2]) < 5.2, K = { chair: 1 }, L = { ...K, ramp: 1, rampK: 1 }, M = { ...L, fence: 1, fenceK: 1 }, N = { ...M, draw: 1, drawK: 1 }, O = { ...N, gs: 2 };
+/** The dining room. lane: [lowest z, highest z] to try, y0 of the helper if it stands lower. */
+export const DINING = {
+  chair: { set: {}, cp: 0, from: [18.2, 2.4, 3.3], to: [12.5, T, 1], lane: [-3, 3.6], past: (f, S) => tb(f) && Math.abs(f[0]) < 14.3 && S.chair < .97 },
+  chairFloor: { set: {}, cp: 0, from: [16.2, 0, 3.4], to: [12, T, 3], lane: [-6, 6], past: (f, S) => tb(f) && Math.abs(f[0]) < 14.3 && S.chair < .97 },
+  stand: { set: L, cp: 1, from: [12.4, T + 2.15, .1], to: [7.4, T + 5, -2.1], lane: [-4, 1], helperY: T, past: (f, S) => f[1] > T + 4.6 && !S.fence },
+  card: { set: L, cp: 1, from: [6.2, T, .9], to: [3.2, T, 0], lane: [-4.7, 4.7], past: (f, S) => tb(f) && f[0] < 3.9 && !S.fence },
+  door: { set: M, cp: 1, from: [5.4, T, 0], to: [-5.4, T, 0], lane: [-4.8, 4.8], past: (f) => tb(f) && f[0] < -3.8 },
+  lamp: { set: M, cp: 2, from: [-13, T, 0], to: [-25, 9.35, 0], lane: [-3, 3], past: (f, S) => f[0] < -22.8 && f[1] > 8.95 && !S.draw },
+  glide: { set: N, cp: 3, from: [-23.8, 9.35, -3.6], to: [-6, 6.5, -18], lane: [-19, -10], past: (f, S) => f[2] < -15.8 && f[1] > 6 && S.gs !== 2 },
+  lantern: { set: O, cp: 4, from: [14.8, 6.5, -17], to: [22, 15.5, -16.5], lane: [-19.6, -15.8], past: (f, S) => f[0] > 19.9 && f[1] > 10 && !S.dock },
+  floor: { set: O, cp: 4, from: [10, 6.5, -16.6], to: [24, 0, 19], lane: [-12, 19], past: (f, S) => f[1] < 1 && !S.dock },
+};
 /** One attempt with random but purposeful moves. @returns how long it stood past the puzzle, and what it did */
 export async function attempt(name, seed) {
-  const g = GATES[name], r = rng(seed * 7919 + 13), sim = await makeSim(), b = new Bots(sim), me = seed % 2, o = 1 - me, front = r() < .55, how = [];
+  const dine = process.env.ROOM === 'dining', g = (dine ? DINING : GATES)[name], r = rng(seed * 7919 + 13), sim = await makeSim({ room: dine ? 'dining' : 'kitchen' }), b = new Bots(sim), me = seed % 2, o = 1 - me, front = r() < .55, how = [];
   Object.assign(sim.S, g.set); b.tick(20); sim.players.forEach((p) => { p.checkpoint = g.cp; }); const lifted = r() < .45, y0 = g.from[1];
-  sim.players[me].teleport([g.from[0], y0 + .56, g.from[2]]); sim.players[o].teleport([g.from[0] - 1.2, (name === 'sinkSoap' ? 9 : y0) + .56, name === 'sinkSoap' ? -17.5 : g.from[2]]); b.tick(20);
+  sim.players[me].teleport([g.from[0], y0 + .56, g.from[2]]); sim.players[o].teleport([g.from[0] - 1.2, (name === 'sinkSoap' ? 9 : g.helperY ?? y0) + .56, name === 'sinkSoap' ? -17.5 : g.helperY ? 1.7 : g.from[2]]); b.tick(20);
   // Edge along the front, hug the back wall, or go straight; jump, dash and spray downwards at odd moments
-  const lane = front ? -13.62 + r() * .75 : g.to[2] + (r() - .5) * 5, wide = front && r() < .5 ? r() * 2.2 : 0, jumpy = r(), dashy = r(), sprayDown = r() < .3, c = b.cmd[me], h = b.cmd[o], side = Math.sign(g.to[0] - g.from[0]); let past = 0, best = 0, jt = 0, dt = 0, on = false; const died = [];
+  const lane = g.lane ? g.lane[0] + r() * (g.lane[1] - g.lane[0]) : front ? -13.62 + r() * .75 : g.to[2] + (r() - .5) * 5, wide = front && r() < .5 ? r() * 2.2 : 0, jumpy = r(), dashy = r(), sprayDown = r() < .3, c = b.cmd[me], h = b.cmd[o], side = Math.sign(g.to[0] - g.from[0]); let past = 0, best = 0, jt = 0, dt = 0, on = false; const died = [];
   const land = name === 'hood' || name.startsWith('floor');
   for (let t = 0; t < 14 * 60; t++) {
     const p = sim.players[me], f = p.feet, near = Math.abs(f[0] - g.from[0]); let tx = g.to[0], tz = land || near > 4 && f[1] < y0 + 1 && !front ? g.to[2] : lane; if (front && Math.abs(f[2] - lane) > .3 && p.grounded && near < .8) tx = f[0] + side * .3; if (wide && !p.grounded) tz = lane + wide; if (front && Math.abs(f[0] - g.to[0]) < 1.6) tz = g.to[2];

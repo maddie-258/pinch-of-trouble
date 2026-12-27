@@ -11,7 +11,8 @@ export class GuideBase {
   update(dt) {
     const p = this.sim.players[this.me]; this.t -= dt; if (this.now && this.t > 0) return this.now; this.t = .1;
     if (!p.alive) { this.t = 0; this.stale = 0; this.best = 1e9; return this.now = { goal: this.now?.goal || '', tip: '', keys: [], wait: true }; }
-    const n = this.think(p, this.sim.players[1 - this.me]); if (n) this.now = { keys: [], r: .5, ...n }; const g = this.now ??= { goal: '', tip: '', keys: [], wait: true };
+    // Mid-jump the last tip stays up
+    const n = this.think(p, this.sim.players[1 - this.me]); if (n && (n.tip !== undefined || !this.now)) this.now = { keys: [], r: .5, tip: '', wait: !n.tip, ...n }; const g = this.now ??= { goal: '', tip: '', keys: [], wait: true };
     // No nearer to the mark for a long time: mention the way back
     const d = g.at ? flat(g.at, p.feet) + Math.abs(g.at[1] - p.feet[1]) : 0, key = g.goal + (g.wait ? 1 : 0); if (g.wait || d < 1.2 || d < this.best - .5 || key !== this.key) { this.best = d; this.key = key; this.stale = 0; } else this.stale += .1;
     g.stuck = this.stale > 25; return g;

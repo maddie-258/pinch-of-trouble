@@ -152,7 +152,7 @@ export class Player {
     if (this.dashT > 0) { this.dashT -= dt; want = mul(this.dashDir, T.dashSpeed); }
     const base = this.grounded ? gv : [0, 0, 0];
     let dvx = want[0] + base[0] - v[0], dvz = want[2] + base[2] - v[2];
-    const acc = (this.dashT > 0 ? 260 : this.grounded ? T.groundAccel : (ml > 0.05 ? T.airAccel : this.coast > 0 ? 0 : 7)) * (this.tumble > 0 ? 0.15 : 1) * dt;
+    const acc = (this.dashT > 0 ? 260 : this.grounded ? T.groundAccel : (this.coast > 0 ? (ml > 0.05 ? 3 : 0) : ml > 0.05 ? T.airAccel : 7)) * (this.tumble > 0 ? 0.15 : 1) * dt;
     const dl = Math.hypot(dvx, dvz); if (dl > acc) { dvx *= acc / dl; dvz *= acc / dl; }
     if (this.groundTag === 'slip' && nrm) { // silky cloth: gravity does the running, you only steer
       const g = T.gravity * nrm[1], dl2 = Math.hypot(nrm[0], nrm[2]) || 1, dn = [nrm[0] / dl2, nrm[2] / dl2], al = inp.mx * s * dn[0] + inp.mz * s * dn[1], ac = [inp.mx * s - dn[0] * al * .75, inp.mz * s - dn[1] * al * .75], va = v[0] * dn[0] + v[2] * dn[1];

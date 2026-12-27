@@ -76,9 +76,9 @@ export class Bot {
   floor(x, z, y) { const t = this.ray([x, y + .7, z], [0, -1, 0], 2); return t === null || this.brain.danger?.(this.sim, x, z, y + .7 - t) ? null : y + .7 - t; }
   /** Can we stroll from a to b in a straight line: no wall, no hole, no big step, nothing hot? */
   walkable(a, b) {
-    const d = [b[0] - a[0], 0, b[2] - a[2]], l = Math.hypot(d[0], d[2]); if (Math.abs(a[1] - b[1]) > .75) return false; if (l < .3) return true; const u = [d[0] / l, 0, d[2] / l];
+    const d = [b[0] - a[0], 0, b[2] - a[2]], l = Math.hypot(d[0], d[2]); if (Math.abs(a[1] - b[1]) > Math.max(.75, l * .95)) return false; if (l < .3) return true; const u = [d[0] / l, 0, d[2] / l];
     for (const w of [0, .3, -.3]) if (this.ray([a[0] + u[2] * w, Math.max(a[1], b[1]) + .6, a[2] - u[0] * w], u, l) !== null) return false; // room for our shoulders too
-    let y = a[1], gap = 0; for (let s = .3; s < l; s += .3) { const f = this.floor(a[0] + u[0] * s, a[2] + u[2] * s, y); if (f === null) { if (++gap > 1) return false; continue; } gap = 0; if (Math.abs(f - y) > .4) return false; y = f; } return true;
+    let y = a[1], gap = 0; for (let s = .3; s < l; s += .3) { const f = this.floor(a[0] + u[0] * s, a[2] + u[2] * s, y); if (f === null) { if (++gap > 1) return false; continue; } gap = 0; if (Math.abs(f - y) > .4) return false; y = f; } return Math.abs(y - b[1]) < .8;
   }
 
   // ---- feet ---------------------------------------------------------------------

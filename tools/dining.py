@@ -3,7 +3,7 @@ Route: start door (right) > chair > table > cake stand > flower door > lamp > ba
 import sys, os, math; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bl import *
 import bl
-reset(); pi = math.pi; T = 7.2; BAR = 9.8; SIDE = 6.5; CAB = 15.5
+reset(); pi = math.pi; T = 7.2; BAR = 9.35; SIDE = 6.5; CAB = 15.5
 OUT = os.path.join(HERE, '..', '.cache', 'build'); os.makedirs(OUT, exist_ok=True)
 def solid(x0, x1, y0, y1, z0, z1, **k): collide(type='box', pos=((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), half=((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2), **k)
 def solidc(x, y0, y1, z, r, **k): collide(type='cyl', pos=(x, (y0 + y1) / 2, z), half=[r, (y1 - y0) / 2, r], r=r, **k)
@@ -47,6 +47,8 @@ for q in ((10.1, 10.4, 0, 20.8), (16.6, 16.9, 0, 20.8), (13.3, 13.7, 0, 20.8), (
 s0 = len(STATICS); box('ex', 21.9, 26.7, .5, 20.4, 19.86, 19.94, glass, group='m', bevel=0, col=False)
 for q in ((21.8, 22.1, 0, 20.8), (26.5, 26.8, 0, 20.8), (21.8, 26.8, 0, .5), (21.8, 26.8, 20.4, 20.8), (24.15, 24.45, 0, 20.8)): box('df', q[0], q[1], q[2], q[3], 19.75, 20.03, black, group='m', bevel=.02, col=False)
 solid(21.8, 26.8, 0, 20.8, 19.72, 20.05); mover('m', 'exit_door', (24.3, 10.4, 19.9), s0)
+# a few steps of hallway beyond the exit, so you walk out into light and never off the edge
+box('hall_l', 20.9, 21.4, 0, 21.2, 21, 25.5, wall, bevel=0); box('hall_r', 27.2, 27.7, 0, 21.2, 21, 25.5, wall, bevel=0); box('hall_e', 20.9, 27.7, 0, 21.2, 25.3, 25.9, blue, bevel=0); box('hall_c', 20.9, 27.7, 21, 21.4, 21, 25.9, ceil, bevel=0); box('hall_s', 22.3, 26.3, 20.93, 20.98, 23, 23.4, led, bevel=0, col=False)
 box('rug', -18, 18.5, 0, .1, -8.4, 8.4, linen, bevel=.05)
 
 # ---- table ----------------------------------------------------------------
@@ -86,14 +88,14 @@ MOVERS['ramp'] = dict(name='ramp', pos=[16.3 - .1 * math.sin(ang), 5.4 - .1 * ma
 def plates(x, z, r, n, dy, m1=ceramic, m2=sage):
     for i in range(n): lathe('pl', [(0, .02), (r * .55, .02), (r * .6, .0), (r, .12 + dy * .4), (r, .16 + dy * .4), (r * .62, .07), (0, .06)], (x, T + i * dy, z), m1 if i % 3 else m2)
     cyl('plt', x, T + n * dy - .02, T + n * dy + .03, z, r * .97, m1, bevel=.02, col=False); solidc(x, T, T + n * dy + .03, z, r, tag='soft', friction=.9)
-plates(12.4, .1, 1.05, 14, .15); plates(10.2, .1, .85, 8, .13, ceramic, rose)
+plates(12.4, .1, 1.05, 14, .15); plates(10.5, .1, .85, 8, .13, ceramic, rose)
 s0 = len(STATICS); box('kb', 6.2, 10.9, T + .54, T + .66, 1.95, 3.25, silver, group='m', bevel=.05, col=False); box('kh', 10.9, 13.2, T + .5, T + .7, 2.05, 3.15, walnut, group='m', bevel=.09, col=False)
 for x in (11.4, 12.7): cyl('riv', x, T + .69, T + .72, 2.6, .1, brass, group='m', bevel=.01, col=False)
 solid(6.2, 13.2, T + .52, T + .68, 1.95, 3.25, friction=.9); mover('m', 'knife', (9.7, T + .6, 2.6), s0)
 bpy.ops.mesh.primitive_torus_add(major_radius=.36, minor_radius=.1, major_segments=48, minor_segments=14, location=P(9.7, T + .28, 2.6), rotation=(pi / 2, 0, 0)); o = bpy.context.object; o.scale = (1, 5.5, .8); finish(o, brass, 'room', smooth=True) # napkin ring
 solid(9.45, 9.95, T, T + .4, 2.1, 3.1)
 CS = (7.4, -2.1)
-lathe('stand', [(0, 0), (1.05, 0), (1.05, .08), (.6, .22), (.2, .6), (.16, 1.2), (.3, 1.5), (.16, 1.8), (.16, 4.2), (.5, 4.72), (1.9, 4.86), (2.0, 5.02), (1.9, 5.0), (0, 4.98)], (CS[0], T, CS[1]), ceramic); solidc(CS[0], T, T + .2, CS[1], 1.0); solidc(CS[0], T, T + 4.7, CS[1], .3); solidc(CS[0], T + 4.72, T + 5, CS[1], 2.0, tag='soft', friction=.9)
+lathe('stand', [(0, 0), (.82, 0), (.82, .08), (.5, .22), (.2, .6), (.16, 1.2), (.3, 1.5), (.16, 1.8), (.16, 4.2), (.5, 4.72), (1.9, 4.86), (2.0, 5.02), (1.9, 5.0), (0, 4.98)], (CS[0], T, CS[1]), ceramic); solidc(CS[0], T, T + .2, CS[1], .8); solidc(CS[0], T, T + 4.7, CS[1], .3); solidc(CS[0], T + 4.72, T + 5, CS[1], 2.0, tag='soft', friction=.9)
 for i in range(7): # a border of strawberries, open where you land
     a = pi * (.5 + (i + .5) / 7) ; x, z = CS[0] + 1.68 * math.cos(a + pi / 2), CS[1] - 1.68 * abs(math.sin(a + pi / 2)) if 0 else CS[1] + 1.68 * math.sin(a + pi / 2)
     if z < CS[1] - .1: lathe('berry', [(0, 0), (.1, .04), (.21, .22), (.2, .36), (.1, .43), (0, .44)], (x, T + 5, z), berry, seg=20)
@@ -146,19 +148,19 @@ model('croissant', 11.6, T, 0, height=.8, col=None) if 0 else None
 lathe('bread', [(0, 0), (.9, 0), (1.15, .3), (1.05, .75), (.6, 1.05), (0, 1.12)], (9.2, T, -3.6), sponge) if 0 else None
 
 # ---- 4. lamp that swings, bar, drawbridge -----------------------------------------
-s0 = len(STATICS); LY = 8.3; lathe('lampd', [(0, .02), (1.28, .02), (1.3, -.04), (1.28, -.12), (1.1, -.14), (1.06, -.09), (0, -.09)], (-17.4, LY, 0), brass, group='m'); cyl('lampg', -17.4, LY - .13, LY - .09, 0, 1.05, lampglow, group='m', bevel=0, col=False)
-solidc(-17.4, LY - .14, LY + .02, 0, 1.3, friction=.95, tag='lamp'); cyl('lampr', -17.4, LY, 26.6, 0, .045, black, group='m', bevel=0, col=False, seg=12); solidc(-17.4, LY, 14, 0, .06)
-mover('m', 'lamp', (-17.4, LY, 0), s0); cyl('rose', -17.4, 26.4, 27, 0, .5, brass, col=False)
+s0 = len(STATICS); LY = 8.3; lathe('lampd', [(0, .02), (1.28, .02), (1.3, -.04), (1.28, -.12), (1.1, -.14), (1.06, -.09), (0, -.09)], (-16.8, LY, 0), brass, group='m'); cyl('lampg', -16.8, LY - .13, LY - .09, 0, 1.05, lampglow, group='m', bevel=0, col=False)
+solidc(-16.8, LY - .14, LY + .02, 0, 1.3, friction=.95, tag='lamp'); cyl('lampr', -16.8, LY, 26.6, 0, .045, black, group='m', bevel=0, col=False, seg=12); solidc(-16.8, LY, 14, 0, .06)
+mover('m', 'lamp', (-16.8, LY, 0), s0); cyl('rose', -16.8, 26.4, 27, 0, .5, brass, col=False)
 for x, y, r in ((-6.5, 16.6, 1.7), (7.5, 17.4, 1.7)): lathe('lampx', [(0, .02), (r, .02), (r + .02, -.05), (r, -.14), (r * .8, -.16), (r * .78, -.1), (0, -.1)], (x, y, 0), brass, col=1); cyl('lxg', x, y - .15, y - .1, 0, r * .77, lampglow, bevel=0, col=False); cyl('lxr', x, y, 27, 0, .04, black, bevel=0, col=False, seg=12); cyl('lxt', x, 26.5, 27, 0, .45, brass, col=False)
-box('bar', -28, -24.15, .7, BAR - .25, -4.3, 4.3, walnut, bevel=.05, col=False); box('bark', -28, -24.5, 0, .7, -4.1, 4.1, black, bevel=0, col=False); box('bart', -28, -24, BAR - .28, BAR, -4.5, 4.5, marble, bevel=.05, col=False); solid(-28, -24.05, 0, BAR, -4.45, 4.45, tag='soft')
-for i in range(4): box('bf', -24.18, -24.08, .95, BAR - .45, -4.2 + i * 2.1 + .04, -2.1 + i * 2.1 - .04, walnut, bevel=.03, col=False); box('bh', -24.08, -23.98, 5.2, 7.2, -2.35 + i * 2.1 - .3 * (i % 2 * 2 - 1) - .04, -2.35 + i * 2.1 - .3 * (i % 2 * 2 - 1) + .04, brass, bevel=.03, col=False)
+box('bar', -28, -23.25, .7, BAR - .25, -4.3, 4.3, walnut, bevel=.05, col=False); box('bark', -28, -23.6, 0, .7, -4.1, 4.1, black, bevel=0, col=False); box('bart', -28, -23.1, BAR - .28, BAR, -4.5, 4.5, marble, bevel=.05, col=False); solid(-28, -23.15, 0, BAR, -4.45, 4.45, tag='soft')
+for i in range(4): box('bf', -23.28, -23.18, .95, BAR - .45, -4.2 + i * 2.1 + .04, -2.1 + i * 2.1 - .04, walnut, bevel=.03, col=False); box('bh', -23.18, -23.08, 5.2, 7.2, -2.35 + i * 2.1 - .3 * (i % 2 * 2 - 1) - .04, -2.35 + i * 2.1 - .3 * (i % 2 * 2 - 1) + .04, brass, bevel=.03, col=False)
 box('barm', -27.98, -27.85, 11, 20, -4, 4, silver, bevel=.02, col=False); box('barmf', -28, -27.88, 10.9, 20.1, -4.1, 4.1, brass, bevel=.03, col=False)
 def bottle(x, z, h, m1): lathe('btl', [(0, 0), (.42, 0), (.45, .06), (.45, h * .55), (.36, h * .66), (.15, h * .76), (.14, h * .95), (.18, h * .96), (.18, h), (0, h)], (x, BAR, z), m1); solidc(x, BAR, BAR + h, z, .45)
 gl_g = mat('bottleg', (.05, .16, .09), .08, coat=.6); gl_a = mat('bottlea', (.42, .19, .05), .08, coat=.6)
 bottle(-27.3, 3.4, 3.4, gl_g); bottle(-27.35, 2.3, 2.8, gl_a); bottle(-27.3, -.6, 3.1, sage)
-s0 = len(STATICS); LB = math.hypot(24.05 - 13.6, BAR - T); box('dr', 0, LB, -.16, 0, -.95, .95, oak, group='m', bevel=.05, tag='ramp', friction=.95)
+s0 = len(STATICS); LB = math.hypot(23.15 - 13.6, BAR - T); box('dr', 0, LB, -.16, 0, -.95, .95, oak, group='m', bevel=.05, tag='ramp', friction=.95)
 for i in range(9): box('drs', .7 + i * 1.1, .85 + i * 1.1, 0, .03, -.8, .8, brass, group='m', bevel=.01, col=False)
-mover('m', 'draw', (0, 0, 0), s0); MOVERS['draw']['pos'] = [-24.05, BAR, 3]; bpy.data.objects['draw'].location = P(-24.05, BAR, 3)
+mover('m', 'draw', (0, 0, 0), s0); MOVERS['draw']['pos'] = [-23.15, BAR, 3]; bpy.data.objects['draw'].location = P(-23.15, BAR, 3)
 
 # ---- 5/6. sideboard, record player, lantern, cabinet ------------------------------
 box('sbt', -8, 15.7, SIDE - .3, SIDE, -20, -16.2, walnut, bevel=.06, col=False); box('sbb', -7.8, 15.5, 1.6, SIDE - .3, -20, -16.35, walnut, bevel=.03, col=False); solid(-8, 15.7, 1.5, SIDE, -20, -16.2, tag='soft')

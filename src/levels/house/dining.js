@@ -2,13 +2,13 @@
 // Route: chair > table > cake stand > flower door > lamp > bar > napkin glide > sideboard > lantern > cabinet > slide > exit.
 import { clamp, approach, smooth, lerp, add, qaxis, wrap } from '../../sim/vec.js';
 
-export const T = 7.2, BAR = 9.8, SIDE = 6.5, CAB = 15.5, PULL = 4.5;
+export const T = 7.2, BAR = 9.35, SIDE = 6.5, CAB = 15.5, PULL = 4.5;
 export const BUTTONS = {
   ramp: { pos: [11.4, T, -2.9], r: .75 },
   card: { pos: [7.4, T + 5, -2.1], r: .75 },
   draw: { pos: [-26.1, BAR, 1.1], r: .75 },
 };
-export const LAUNCH = [7, 2.6], HIT = [12.3, 2.6], STAND = [7.4, -2.1], LAMP = [-17.4, 8.3, 0], ROPE = 18.2, SWING = 3.3, FLAME = 1.1, CORNER = 1.15;
+export const LAUNCH = [7, 2.6], HIT = [12.3, 2.6], STAND = [7.4, -2.1], LAMP = [-16.8, 8.3, 0], ROPE = 18.2, SWING = 3.5, FLAME = 1.1, CORNER = 1.15;
 export const LANTERN = [17.9, -17.6], GLIDE0 = [-25.6, BAR, -2.2], SIDEBOX = [-8, 15.7, -20, -16.2];
 const HAND = .9; // how far above our feet we hold the napkin
 export const liftY = (s) => lerp(SIDE, 19, s.lift), DOCK = (CAB - SIDE) / (19 - SIDE);
@@ -36,9 +36,9 @@ function fairPlay(sim, p, dt) {
   let why = null;
   if (table) {
     if (S.chair < .97) why = 1; else if (!S.fence && x < 4) why = 1; else if (x < -3.6 && !m.left && !tr) why = 1; else if (y > T + 4.4 && Math.hypot(x - STAND[0], z - STAND[1]) < 2.3 && !m.flung && !S.fence) why = 1;
-  } else if (y > BAR - .4 && x < -23.6 && Math.abs(z) < 5) { if (!m.swung && !S.draw) why = 1; } else if (z < -13.7 && y > SIDE - .4) { if (x > 19.9 ? !S.dock : !m.flew && S.gs !== 2) why = 1; }
+  } else if (y > BAR - .4 && x < -22.7 && Math.abs(z) < 5) { if (!m.swung && !S.draw) why = 1; } else if (z < -13.7 && y > SIDE - .4) { if (x > 19.9 ? !S.dock : !m.flew && S.gs !== 2) why = 1; }
   else if (y < 3 && p.grounded && p.checkpoint >= 1 && !S.dock) why = 'floor';
-  m.bad = why ? m.bad + dt : 0; if (m.bad > .3) { p.invuln = 0; p.die(why === 'floor' ? 'floor' : 'shortcut'); }
+  m.bad = why ? m.bad + dt : p.grounded ? 0 : m.bad; if (m.bad > .3) { p.invuln = 0; p.die(why === 'floor' ? 'floor' : 'shortcut'); }
 }
 
 export default {
@@ -48,7 +48,7 @@ export default {
     { spawn: [17, 0, 11.5], yaw: Math.PI },
     { spawn: [12, T, -1.4], yaw: -Math.PI / 2, box: [4.6, T - .2, -4.5, 14, T + .5, 4.5], when: (S) => S.chair >= .97 },
     { spawn: [-5.4, T, 0], yaw: -Math.PI / 2, box: [-14, T - .2, -4.5, -3.7, T + .5, 4.5], when: (S, p) => p.pass?.left },
-    { spawn: [-25.8, BAR, 0], yaw: Math.PI / 2, box: [-28, BAR - .2, -4.5, -24, BAR + .5, 4.5], when: (S, p) => S.draw || p.pass?.swung },
+    { spawn: [-25.8, BAR, 0], yaw: Math.PI / 2, box: [-28, BAR - .2, -4.5, -23.1, BAR + .5, 4.5], when: (S, p) => S.draw || p.pass?.swung },
     { spawn: [2, SIDE, -17.4], yaw: Math.PI / 2, box: [-8, SIDE - .2, -20, 15.7, SIDE + .5, -16.2], when: (S) => S.gs === 2 },
     { spawn: [23, CAB, -16.6], yaw: 0, box: [20, CAB - .2, -20, 28, CAB + .5, -14], when: (S) => S.dock },
     { spawn: [24, 0, 11.5], yaw: 0, box: [18, -.2, 7, 28, .6, 20], when: (S) => S.runK >= 1 },
@@ -71,7 +71,7 @@ export default {
   fresh(sim) { sim.h = { lv: 0, tv: 0, turned: 0, rider: -1, rest: 0, fall: [0, 0], off: 0, alone: 0, still: 0, gv: 0, ready: 0 }; sim.flingSeen = sim.S.fling; },
   onRestore(sim) { const S = sim.S; if (S.gs === 1) S.gs = 0; if (!S.dock) { S.lift = 0; S.heat = 0; } S.lx = 0; S.tray = Math.round(S.tray / (Math.PI / 2)) * Math.PI / 2; this.fresh(sim); },
   /** Nobody can lift a shaker who rides the tray, the lamp, the lantern or the napkin. */
-  still(sim, p) { const f = p.feet, S = sim.S; return onTray(f) || onLamp(S, f) || !S.dock && inLantern(S, f) || S.gs === 1 && /^cap/.test(p.using || '') || S.runK > 0 && f[2] > -14 && f[2] < 8 && f[0] > 21 && f[1] > .4; },
+  still(sim, p) { const f = p.feet, S = sim.S; return onTray(f) || f[0] < -13.45 && f[0] > -23.3 && f[1] > 5 && Math.abs(f[2]) < 1.65 || !S.dock && inLantern(S, f) || S.gs === 1 && /^cap/.test(p.using || '') || S.runK > 0 && f[2] > -14 && f[2] < 8 && f[0] > 21 && f[1] > .4; },
 
   /** Rules. Only the host runs this; the results travel in sim.S. */
   host(sim, dt) {
@@ -99,8 +99,8 @@ export default {
     let want = 0; if (pinch) h.tv = 0; else if (wind && left > .01) want = Math.min(.95, .12 + left * 1.6); else if (h.rider < 0 || left > .01) { const e = Math.round(S.tray / q4) * q4 - S.tray; want = clamp(e * 3, -.5, .5); }
     h.tv = approach(h.tv, want, dt * (Math.abs(want) < Math.abs(h.tv) ? 4 : 1.1)); S.tray += h.tv * dt;
     // 4. A real pendulum: spray pushes it, but only while it swings away from you
-    const lamp = lampPos(S.lx), blow = !S.draw && P.some((p, i) => sim.sprayedAt(p, lamp, 1.7) && Q[i][0] > lamp[0] && !onLamp(S, Q[i])); let a = -28 / ROPE * S.lx - h.lv * .05;
-    if (blow && h.lv <= .15) a -= 3.1; const amp = Math.hypot(S.lx, h.lv / Math.sqrt(28 / ROPE)); if (amp > SWING) a -= h.lv * (amp - SWING) * 9;
+    const lamp = lampPos(S.lx), blow = !S.draw && P.some((p, i) => sim.sprayedAt(p, lamp, 1.7) && Q[i][0] > lamp[0] && !onLamp(S, Q[i])); const aboard = P.some((p, i) => p.grounded && onLamp(S, Q[i])), most = aboard ? SWING : .45; let a = -28 / ROPE * S.lx - h.lv * (aboard ? .05 : 1.3); // empty, it soon hangs still again
+    if (blow && h.lv <= .15) a -= 3.1; const amp = Math.hypot(S.lx, h.lv / Math.sqrt(28 / ROPE)); if (amp > most) a -= h.lv * Math.min(8, (amp - most) * 9);
     h.lv += a * dt; S.lx += h.lv * dt;
     if (S.b_draw) S.draw = 1; S.drawK = approach(S.drawK, S.draw, dt / 2.6);
     // 5. The napkin
@@ -118,10 +118,10 @@ export default {
     // 6. The lantern: Pepper makes the flame flare, Salt calms it. It only flies with both aboard
     if (!S.dock) {
       const y = liftY(S), fl = [LANTERN[0], y + FLAME, LANTERN[1]], ab = Q.map((f, i) => up(i) && inLantern(S, f)), both = ab[0] && ab[1];
-      if (both) { h.alone = 0; if (sim.sprayedAt(P[1], fl, .9)) S.heat = Math.min(1, S.heat + dt * .75); if (sim.sprayedAt(P[0], fl, .9)) S.heat = Math.max(-1, S.heat - dt * .75); h.gv = approach(h.gv, S.heat * 2.1, dt * 1.6); }
+      if (both) { h.alone = 0; if (sim.sprayedAt(P[1], fl, .9)) S.heat = Math.min(1, S.heat + dt * .6); if (sim.sprayedAt(P[0], fl, .9)) S.heat = Math.max(-1, S.heat - dt * .6); h.gv = approach(h.gv, S.heat * 2.1, dt * 1.6); }
       else { h.alone += dt; S.heat = approach(S.heat, 0, dt); h.gv = approach(h.gv, h.alone > 1.2 ? -1.8 : 0, dt * 3); }
       const was = S.lift; S.lift = clamp(S.lift + h.gv * dt / (19 - SIDE)); if (S.lift === was) { h.gv = 0; if (S.lift <= 0 && S.heat < 0) S.heat = 0; }
-      const e = Math.abs(liftY(S) - CAB); h.still = both && e < .55 && Math.abs(h.gv) < .55 ? h.still + dt : 0; if (h.still > .7) { S.dock = 1; S.heat = 0; sim.emit('win', { pos: fl }); }
+      const e = Math.abs(liftY(S) - CAB); h.still = both && e < .8 && Math.abs(h.gv) < .85 ? h.still + dt : 0; if (h.still > .5) { S.dock = 1; S.heat = 0; sim.emit('win', { pos: fl }); }
     } else S.lift = approach(S.lift, DOCK, dt * .12);
     // 7. The long cloth slide, and out
     if (S.dock && !S.run && Q.every((f, i) => up(i) && f[1] > CAB - .3 && f[0] > 20)) { S.run = 1; sim.emit('win', { pos: [24, CAB, -14] }); }
@@ -140,7 +140,7 @@ export default {
     const k = smooth(S.fenceK); for (let i = 0; i < 4; i++) { const c = M['card' + i]; c.set([c.home[0] + (i % 2 ? .1 : 0) * k, c.home[1], lerp(c.home[2], 5.0 + i * .16, k)], [0, 0, 0, 1]); }
     M.tray.set(M.tray.home, qaxis(y1, S.tray));
     const l = lampPos(S.lx); M.lamp.set(l, qaxis(z1, Math.asin(clamp(S.lx / ROPE, -1, 1))));
-    M.draw.set(M.draw.home, qaxis(z1, lerp(1.5, -Math.atan2(BAR - T, 10.45), smooth(S.drawK))));
+    M.draw.set(M.draw.home, qaxis(z1, lerp(1.5, -Math.atan2(BAR - T, 9.55), smooth(S.drawK))));
     M.lantern.set([LANTERN[0], liftY(S), LANTERN[1]]);
     M.slide.enable(S.runK >= 1); M.slide.set(M.slide.home, M.slide.homeQ);
     for (let i = 0; i < 5; i++) { const r = ringPos(S, i), m = M['ring' + i]; m.enable(S.runK >= 1); m.set(S.runK > .2 + i * .15 ? r.p : [r.p[0], -20, r.p[2]], qaxis(z1, r.roll)); }
