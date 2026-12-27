@@ -47,18 +47,6 @@ export default {
     { id: 'goblet', name: 'Brass wedding goblet', note: 'One of a pair. The other one is still looking for it.', pos: [24.9, 19.2, -18.9] },
   ],
   props: {},
-  hints: [
-    { id: 'move', box: [-17, 8, -20, -12.4, 13, -13], text: 'WASD to walk, Space to jump, Q to dash' },
-    { id: 'boost', box: [-12.4, 8, -20, -10, 12, -13], text: 'Too high to jump. Face your partner and hold Shift to spray them up onto the bread bin', until: 'breadDoor' },
-    { id: 'sink', box: [-6.2, 6, -20, 3.6, 11, -13], text: 'One of you holds the tap pad. The other rides the sponge. Neither of you likes water', until: 'boardOut' },
-    { id: 'ice', box: [3.6, 8, -20, 8, 12, -13], text: 'Salt melts ice, but the machine keeps freezing it. Pepper up its nose might stop it', until: 'iceGone' },
-    { id: 'hob', box: [9, 8, -20, 11, 12, -13], text: 'Glowing glass burns. A held pad switches off its side', until: 'hobOff' },
-    { id: 'tower', box: [20.4, 8, -20, 26, 12, -13], text: 'The pad swaps which sockets rise. Hop from one to the next as they pass', until: 'onShelf' },
-    { id: 'lift', box: [20.2, 14, -20, 26, 17, -17], text: 'Hold the pad by the wall to send the basket down for your partner', until: 'both_up' },
-    { id: 'hood', box: [11, 16.6, -21, 20, 19, -13], text: 'Stand on both pads together and the hood glides. Mind the swinging pans', until: 'hoodDone' },
-    { id: 'scale', box: [-10, 9, -2, 14, 13, 6], text: 'Make the scale read exactly 500 g. Hold E to carry fruit. Salt adds a little weight, pepper blows it off', until: 'drawers' },
-    { id: 'exit', box: [-24, -1, 6, 24, 3, 20], text: 'Take a door handle each and hold E together' },
-  ],
 
   setup(sim) {
     Object.assign(sim.S, { water: 0, ice: 1, iceGone: 0, chill: 1, heatL: 1, heatR: 1, hobOff: 0, breadDoor: 0, bread: 0, board: 0, boardOut: 0,
@@ -105,7 +93,7 @@ export default {
     S.heatL = approach(S.heatL, offL ? 0 : 1, dt / (offL ? 0.35 : 0.9)); S.heatR = approach(S.heatR, offR ? 0 : 1, dt / (offR ? 0.35 : 0.9));
     // Pop-up sockets leapfrog
     const on = S.b_tower;
-    S.t0 = approach(S.t0, on ? 1 : 0, dt / 1.5); S.t1 = approach(S.t1, on ? 0 : 1, dt / 1.5); S.t2 = approach(S.t2, on ? 1 : 0, dt / 1.5);
+    const lift = dt / 2.3; S.t0 = approach(S.t0, on ? 1 : 0, lift); S.t1 = approach(S.t1, on ? 0 : 1, lift); S.t2 = approach(S.t2, on ? 1 : 0, lift); // slow enough to see the next one coming
     const up = P.map((p) => p.feet[1] > SHELF - 0.3 && p.feet[2] < -13);
     if (up.some(Boolean)) S.onShelf = 1;
     if (up.every(Boolean)) S.both_up = 1;

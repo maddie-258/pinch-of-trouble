@@ -39,12 +39,12 @@ box('wall_left', -27, -26, -1, 28, -20, 20, wall, bevel=0)
 box('wall_fl', -26, -6.2, -1, 28, 20, 21, wall, bevel=0); box('wall_fr', 6.2, 26, -1, 28, 20, 21, wall, bevel=0); box('wall_ft', -6.2, 6.2, 21, 28, 20, 21, wall, bevel=0)
 box('wall_rb', 26, 27, -1, 28, -20, -10.5, wall, bevel=0); box('wall_rf', 26, 27, -1, 28, 18.5, 20, wall, bevel=0)
 box('wall_rl', 26, 27, -1, .5, -10.5, 18.5, wall, bevel=0); box('wall_rt', 26, 27, 24.5, 28, -10.5, 18.5, wall, bevel=0)
-collide(type='box', pos=(26.5, 12, 4), half=(.4, 13, 15))
+collide(type='box', pos=(26.5, 12, 4), half=(.6, 13, 15)) # window wall, out to the face of its frame
 for z in (-10.5, -3.25, 4, 11.25, 18.5): box('mull', 25.9, 26.6, .5, 24.5, z - .22, z + .22, black, bevel=.02, col=False)
 for y in (.5, 24.3): box('rail', 25.9, 26.6, y - .2, y + .2, -10.5, 18.5, black, bevel=.02, col=False)
-for x in (-6.2, 6.2): box('dframe', x - .25, x + .25, 0, 21.2, 19.6, 20.2, black, col=False)
+for x in (-6.2, 6.2): box('dframe', x - .25, x + .25, 0, 21.2, 19.6, 20.2, black)
 box('dtrack', -6.4, 6.4, 20.8, 21.3, 19.6, 20.2, black, col=False)
-box('skirt1', -26, -6.5, 0, 1, 19.85, 20, white, col=False); box('skirt2', 6.5, 26, 0, 1, 19.85, 20, white, col=False); box('skirt3', -25.98, -25.85, 0, 1, -13, 20, white, col=False)
+box('skirt1', -26, -6.5, 0, 1, 19.85, 20, white); box('skirt2', 6.5, 26, 0, 1, 19.85, 20, white); box('skirt3', -25.98, -25.85, 0, 1, -13, 20, white)
 box('splash', -17, 26, C, 14.6, -20, -19.93, marble, bevel=0, col=False)
 box('splash2', -17, 26, 14.6, 27, -20, -19.96, wall, bevel=0, col=False)
 # recessed light slots in the ceiling
@@ -69,19 +69,22 @@ box('kick', -17, 26, 0, 1, -20, -14.7, black, bevel=0, col=False)
 fronts(-17, -4.9, 2, split=5); fronts(-4.9, 3.9, 2); fronts(3.9, 11, 1, split=5); fronts(11, 20, 2, split=4); fronts(20, 26, 1, split=5)
 for a in ((-17, -4.5, -20, -13.4), (3.5, 26, -20, -13.4), (-4.5, 3.5, -20, -18.6), (-4.5, 3.5, -13.9, -13.4)):
     box('top', a[0], a[1], 8.6, C, a[2], a[3], quartz, bevel=.035)
-collide(type='box', pos=(4.5, 4.3, -17), half=(21.5, 1.7, 3)); collide(type='box', pos=(-10.7, 6, -17), half=(6.2, 2.6, 3)); collide(type='box', pos=(14.7, 6, -17), half=(11.2, 2.6, 3))
+# solid all the way to the floor and out to the face of the fronts
+def solid(x0, x1, y0, y1, z0, z1, **k): collide(type='box', pos=((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), half=((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2), **k)
+solid(-17, 26, 0, 6.1, -20, -13.8); solid(-17, -4.7, 6.1, 8.7, -20, -13.8); solid(3.7, 26, 6.1, 8.7, -20, -13.8); solid(-4.7, 3.7, 6.1, 8.7, -13.7, -13.4); solid(-4.7, 3.7, 6.1, 8.7, -20, -18.7)
+solid(-4.5, -3.35, 6.4, 7.7, -15, -13.9) # a steel caddy in the near corner of the sink: the step you climb out on (drawn in kitchen.view.js)
 # sink
 box('sinkf', -4.7, 3.7, 6.1, 6.4, -18.8, -13.7, steel, bevel=0)
 for a in ((-4.7, -4.5, -18.8, -13.7), (3.5, 3.7, -18.8, -13.7), (-4.7, 3.7, -18.8, -18.6), (-4.7, 3.7, -13.9, -13.7)): box('sinkw', a[0], a[1], 6.3, 8.62, a[2], a[3], steel, bevel=0)
 cyl('drain', -.5, 6.4, 6.44, -16.2, .55, chrome, bevel=.02, col=False); cyl('drain2', -.5, 6.43, 6.46, -16.2, .4, black, bevel=0, col=False)
 # soap block and tap
 box('soapblock', -1.75, .75, C, 13.2, -19.95, -18.55, concrete, bevel=.08)
-tube('spout', [(-.5, 12.1, -18.6), (-.5, 12.1, -17.8), (-.5, 11.95, -17.45), (-.5, 11.4, -17.35)], .19, brass); cyl('rose', -.5, 12.1 - .32, 12.1 + .32, -18.58, .4, brass, axis='z', col=False)
+tube('spout', [(-.5, 12.1, -18.6), (-.5, 12.1, -17.8), (-.5, 11.95, -17.45), (-.5, 11.4, -17.35)], .19, brass); cyl('rose', -.5, 12.1 - .32, 12.1 + .32, -18.58, .4, brass, axis='z', col=False); solid(-.7, .3 - .6, 11.9, 12.3, -18.6, -17.3); solid(-.7, -.3, 11.4, 12.1, -17.55, -17.15); solid(-1.23, -1.07, 12.02, 12.75, -18.55, -18.05)
 tube('lever', [(-1.15, 12.1, -18.55), (-1.15, 12.1, -18.2), (-1.15, 12.75, -18.1)], .07, brass)
 cyl('padrod', -3.3, 8.98, 9.02, -19.25, .72, brass, col=False)
 
 # ---- start corner: the new electric grinders ------------------------------
-box('tray', -16.9, -13.6, C, C + .1, -18.3, -15.2, oak, bevel=.05, col=False, friction=.8)
+box('tray', -16.9, -13.6, C, C + .1, -18.3, -15.2, oak, bevel=.05, friction=.8)
 for k, (x, m1) in enumerate(((-16.3, black), (-15.2, steel))):
     cyl('grind', x, C, C + 1.7, -19.2, .38, m1, bevel=.08); cyl('grindw', x, C + .55, C + .95, -19.2, .385, glass if 0 else ceramic, bevel=.01, col=False); cyl('grindt', x, C + 1.72, C + 2.25, -19.2, .36, m1, bevel=.1); cyl('grindl', x, C + 1.7, C + 1.73, -19.2, .37, led, bevel=0, col=False)
 box('crate', -16.95, -14.5, C, C + 3.6, -19.98, -19.7, card, bevel=.04)
@@ -104,7 +107,7 @@ model('croissant', -8.3, C, -18.6, col=None) if 0 else None
 # ---- floating shelf (left) ------------------------------------------------
 box('shelfL', -13, -5, 13.85, 14.1, -20, -17.7, oak, bevel=.04); box('shelfLled', -12.8, -5.2, 13.82, 13.86, -19.8, -19.7, led, bevel=0, col=False)
 lathe('bowl1', [(0, 0), (.5, 0), (.55, .1), (1, .55), (1.05, .75), (.98, .75), (.9, .55), (.45, .18), (0, .15)], (-11.8, 14.1, -18.8), ceramic, col=1)
-lathe('bowl2', [(0, .22), (.5, .22), (.55, .3), (1, .75), (1.05, .95), (.98, .95), (.9, .75), (.45, .38), (0, .35)], (-11.8, 14.1, -18.8), sage)
+lathe('bowl2', [(0, .22), (.5, .22), (.55, .3), (1, .75), (1.05, .95), (.98, .95), (.9, .75), (.45, .38), (0, .35)], (-11.8, 14.1, -18.8), sage, col=1)
 model('ceramic_vase_01', -7.0, 14.1, -18.9, height=2.6, col='cyl')
 
 # ---- ice machine ----------------------------------------------------------
@@ -135,6 +138,7 @@ cyl('tin', 21.0, 14.7, 15.7, -18.7, .75, sage, bevel=.06); cyl('tinl', 21.0, 15.
 s0 = len(STATICS); box('bs', 20.55, 22.45, 14.42, 14.6, -17.3, -15.7, oak, group='m', bevel=.04)
 for x in (20.6, 22.4): tube('bw', [(x, 14.5, -17.25), (x, 15.4, -17.25), (x, 15.4, -15.75), (x, 14.5, -15.75)], .035, brass, group='m')
 for z in (-17.25, -15.75): tube('bw2', [(20.6, 14.6, z), (20.6, 27, z)], .02, brass, group='m')
+solid(20.52, 20.68, 14.6, 15.42, -17.25, -15.75); solid(22.32, 22.48, 14.6, 15.42, -17.25, -15.75) # side rails: get in and out at the front or back
 mover('m', 'basket', (21.5, 14.5, -16.5), s0)
 # knives on a magnetic strip
 box('mag', 11.5, 19.5, 11.6, 12.0, -19.92, -19.78, oak, col=False)
@@ -162,7 +166,7 @@ for z in (-8.6, -3.6):
 
 # ---- island ---------------------------------------------------------------
 box('islw1', -10, -9.6, 0, 9.2, -2, 6, marble, bevel=.04); box('islw2', 13.6, 14, 0, 9.2, -2, 6, marble, bevel=.04); box('islt', -10, 14, 8.8, 9.2, -2, 6, marble, bevel=.04)
-box('islb', -9.6, 13.6, .8, 8.8, -1.6, 1.6, oak, bevel=0); box('islb2', 1.3, 13.6, .8, 8.8, 1.6, 5.4, oak, bevel=0); box('islk', -9.4, 13.4, 0, .8, -1.2, 5, black, bevel=0, col=False)
+box('islb', -9.6, 13.6, .8, 8.8, -1.6, 1.6, oak, bevel=0); box('islb2', 1.3, 13.6, .8, 8.8, 1.6, 5.4, oak, bevel=0); box('islk', -9.4, 13.4, 0, .8, -1.2, 5, black, bevel=0, col=False); solid(-9.6, 13.6, 0, 8.8, -1.6, 5.6) # the drawers slide out of it
 for i in range(4): box('ofr', 1.33 + i * 3.07, 1.33 + i * 3.07 + 3.01, .85, 8.72, 5.4, 5.6, oak, bevel=.03, col=False, rot=True)
 for i, (x, top) in enumerate(((-8.1, 7.2), (-5.5, 5.2), (-2.9, 3.2), (-.3, 1.5))):
     s0 = len(STATICS); lo = max(.85, top - 1.9)
@@ -190,7 +194,7 @@ model('ceramic_vase_03', -10.8, C, -19.1, height=2.4, col='cyl') if 0 else None
 # framed art on the left wall, rug by the door
 box('frame', -25.99, -25.8, 10, 19, -4, 8, oak, col=False); box('art', -25.82, -25.78, 10.4, 18.6, -3.6, 7.6, paper, col=False, bevel=0)
 for i, (y, z, r, m1) in enumerate(((14.6, .4, 2.6, clay), (13.2, 3.9, 1.7, sage), (16.4, 4.2, 1.0, black))): cyl('artc', -25.77, y - .01, y + .01, z, r, m1, axis='x', bevel=0, col=False)
-box('rug', -14, 14, 0, .12, 9.6, 18.4, linen, bevel=.05, col=False)
+box('rug', -14, 14, 0, .12, 9.6, 18.4, linen, bevel=.05)
 # island pendants
 for x in (-7.5, -3, 1.5):
     lathe('pend', [(0, 1.5), (.12, 1.5), (.14, 1.2), (.5, 1.05), (1.35, .2), (1.4, 0), (1.34, 0), (1.28, .2), (.45, .98), (0, 1.0)], (x, 17.5, 2), black); cyl('pendc', x, 19, 27, 2, .03, black, bevel=0, col=False, seg=8); lathe('bulb', [(0, .15), (.35, .3), (.42, .6), (.2, .9), (0, .95)], (x, 17.5, 2), lampglow)
@@ -202,7 +206,7 @@ for n, a, b, hx in (('door_l', -5.98, .0, -.8), ('door_r', 0, 5.98, .8)):
     s0 = len(STATICS); box('dg', a + .2, b - .2, .4, 20.6, 19.85, 19.93, glass, group='m', bevel=0, col=False); collide(type='box', pos=((a + b) / 2, 10.4, 19.9), half=(2.98, 10.4, .15))
     for q in ((a, a + .25, 0, 20.8), (b - .25, b, 0, 20.8), (a, b, 0, .5), (a, b, 20.4, 20.8)): box('df', q[0], q[1], q[2], q[3], 19.75, 20.03, black, group='m', bevel=.02, col=False)
     tube('dh', [(hx, .35, 19.75), (hx, .35, 19.4), (hx, 1.2, 19.35), (hx, 9, 19.35), (hx, 9.6, 19.4), (hx, 9.6, 19.75)], .1, brass, group='m')
-    mover('m', n, ((a + b) / 2, 10.4, 19.9), s0)
+    solid(hx - .1, hx + .1, .35, 9.6, 19.25, 19.75); mover('m', n, ((a + b) / 2, 10.4, 19.9), s0)
 box('hallfloor', -20, 20, -1.05, -.01, 20, 48, floor, bevel=0, col=False) if 0 else None
 
 # ---- sliding sink board, vacuum -----------------------------------------------

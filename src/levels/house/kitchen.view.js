@@ -1,5 +1,6 @@
 // The kitchen's living parts: water, ice, glowing hob, scale screen, touch pads, steam.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { BUTTONS, HOOD_PADS, TARGET } from './kitchen.js';
 
 export function kitchenView(view, sim) {
@@ -29,6 +30,11 @@ export function kitchenView(view, sim) {
     if (on && Math.random() < dt * 26) view.grains.puff([-.5 + (Math.random() - .5) * .6, y + .1, -17.35], [(Math.random() - .5) * 2, 1.5, Math.random() * 1.5], .6, .5, '#e9fbff', .3);
   });
   wm.lightMapIntensity = 0;
+  // A steel dish caddy in the near corner of the sink: the step out (its solid shape is in tools/kitchen.py)
+  const steel = phys({ color: '#c9ccd0', metalness: 1, roughness: .24 }), slot = phys({ color: '#26292c', roughness: .7 }), cad = add(new THREE.Group()); cad.position.set(-3.925, 6.4, -14.45);
+  const part = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; cad.add(m); return m; };
+  part(new RoundedBoxGeometry(1.15, 1.3, 1.1, 4, .09), steel, 0, .65, 0); part(new RoundedBoxGeometry(1.0, .03, .95, 2, .014), phys({ color: '#3b5a50', roughness: .85 }), 0, 1.3, 0);
+  for (let i = -1; i <= 1; i++) { part(new RoundedBoxGeometry(.012, .8, .16, 2, .005), slot, .574, .66, i * .3); part(new RoundedBoxGeometry(.16, .8, .012, 2, .005), slot, i * .3, .66, -.549); }
 
   // Ice: a lumpy frosted block that shrinks as it melts
   const ig = new THREE.BoxGeometry(2, 5.35, 3.65, 18, 40, 28), ip = ig.attributes.position;

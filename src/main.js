@@ -10,6 +10,7 @@ import { T } from './sim/tuning.js';
 import { clamp } from './sim/vec.js';
 import kitchen from './levels/house/kitchen.js';
 import kitchenBot from './levels/house/kitchen.bot.js';
+import { Guide } from './levels/house/kitchen.guide.js';
 import { kitchenView } from './levels/house/kitchen.view.js';
 import geo from './levels/house/kitchen.geo.json';
 import manifest from './levels/house/kitchen.manifest.json';
@@ -124,8 +125,8 @@ function drawMic() {
 
 // ---- playing --------------------------------------------------------------------
 function begin({ me, resume = null }) {
-  attract?.end(); attract = null; game?.end(); if (net) game = new Game({ R: RAPIER, level: kitchen, geo, net, me, resume }); else game = new Game({ R: RAPIER, level: kitchen, geo, net: null, me, resume, brain: kitchenBot });
-  view.attach(game.sim, kitchenView); applyFinish(); const c = kitchen.checkpoints[game.sim.players[game.active].checkpoint]; yaw = c.yaw || 0; pitch = -0.22; game.running = true; hintT = 0; hintId = '';
+  attract?.end(); attract = null; game?.end(); if (net) game = new Game({ R: RAPIER, level: kitchen, geo, net, me, resume, Guide }); else game = new Game({ R: RAPIER, level: kitchen, geo, net: null, me, resume, brain: kitchenBot, Guide });
+  view.attach(game.sim, kitchenView); applyFinish(); const c = kitchen.checkpoints[game.sim.players[game.active].checkpoint]; yaw = c.yaw || 0; pitch = -0.22; game.running = true; tipKey = ''; backT = 0;
 }
 $('bSolo').onclick = () => { closeNet(); clearSave(); begin({ me: 0 }); play(); intro(); setTimeout(partnerNote, 6000); };
 $('bContinue').onclick = () => { closeNet(); begin({ me: 0, resume: loadSave() }); play(); };
@@ -135,7 +136,8 @@ const intro = () => toast('The electric grinders arrive today', 'Which makes you
 const partnerNote = () => { if (game?.solo) toast(`Your partner is ${NAME[1 - game.active]}`, 'It plays by itself and does the half you leave open. Press F to call it over for a lift, or Tab to swap shakers.'); };
 function quit() { game?.end(); game = null; closeNet(); startAttract(); show('title'); }
 $('bResume').onclick = play; $('bQuit').onclick = $('bLostQuit').onclick = $('bEndQuit').onclick = quit; $('bEndShelf').onclick = () => show('shelf');
-$('bUnstick').onclick = () => { const p = game?.player; if (p?.alive) { p.invuln = 0; p.die('stuck'); } play(); };
+const goBack = () => { const p = game?.player; if (p?.alive) { p.invuln = 0; p.die('stuck'); } };
+$('bUnstick').onclick = () => { goBack(); play(); };
 $('bAgain').onclick = () => { if (net) { net.isHost ? hostStart(null) : net.send({ t: 'again' }); } else { begin({ me: game.me }); play(); } };
 $('view').addEventListener('mousedown', (e) => { if (screen !== 'play') return; sound.unlock(); if (!locked) return lock(); if (e.button === 0) mouseSpray = true; }); addEventListener('mouseup', (e) => { if (e.button === 0) mouseSpray = false; });
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === $('view'); document.body.classList.toggle('free', !locked); if (!locked && screen === 'play' && document.hasFocus()) pauseMenu(); });
@@ -151,19 +153,35 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyV') voice?.gesture.release(); });
 addEventListener('blur', () => { keys.clear(); mouseSpray = false; voice?.gesture.blur(); });
 
+let turnV = 0;
+function turnKeys(dt) { const k = (...c) => screen === 'play' && c.some((x) => keys.has(x)) ? 1 : 0, want = (k('KeyA', 'ArrowLeft') - k('KeyD', 'ArrowRight')) * 2.7; turnV += (want - turnV) * (1 - Math.exp(-dt * 14)); if (!want && Math.abs(turnV) < .02) turnV = 0; yaw += turnV * dt; }
 function input() {
   const i = emptyInput(); if (screen !== 'play') { i.aim = game.player.in.aim; return i; } const k = (...c) => c.some((x) => keys.has(x)) ? 1 : 0;
-  const f = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown'), r = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), s = Math.sin(yaw), c = Math.cos(yaw);
-  i.mx = s * f - c * r; i.mz = c * f + s * r; i.jump = !!k('Space'); i.dash = !!k('KeyQ'); i.spray = mouseSpray || !!k('ShiftLeft', 'ShiftRight'); i.grab = !!k('KeyE'); i.emote = emote;
+  // Left and right turn you (see turnKeys); forwards and backwards follow the way you face, and backing up keeps you facing ahead
+  const f = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown') * .75, s = Math.sin(yaw), c = Math.cos(yaw);
+  i.mx = s * f; i.mz = c * f; if (f || turnV) i.look = yaw; i.jump = !!k('Space'); i.dash = !!k('KeyQ'); i.spray = mouseSpray || !!k('ShiftLeft', 'ShiftRight'); i.grab = !!k('KeyE'); i.emote = emote;
   const p = cfg.first ? pitch : clamp(pitch + .24, -1.2, 1.3); i.aim = [s * Math.cos(p), Math.sin(p), c * Math.cos(p)]; return i;
 }
 
 // ---- heads-up display --------------------------------------------------------------
 function toast(title, text = '') { const t = $('toast'); t.replaceChildren(Object.assign(document.createElement('b'), { textContent: title }), Object.assign(document.createElement('span'), { textContent: text })); t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 5200); }
-let hintT = 0, hintId = '';
+let tipKey = '', tipT = 0, backT = 0; const KEY = { W: 'W', Space: 'Space', Shift: 'Shift', E: 'E', Q: 'Q', R: 'R' }, DO = { Space: 'Jump', Shift: 'Hold to spray', E: 'Hold', Q: 'Dash', W: 'Forward', R: 'Hold' };
+const cap = (k) => Object.assign(document.createElement('kbd'), { textContent: KEY[k] });
+/** The goal line, the tip with its button, and the prompt that sits on the spot itself. */
+function guideHud(dt) {
+  const g = game.guide?.now, me = view.drawn[game.active]; if (!g) return; $('goal').textContent = g.goal; $('goal').classList.toggle('on', !!g.goal);
+  // A tip must hold for a moment before it is shown, so nothing flickers while you are in motion
+  const stuck = g.stuck && !g.lost, tip = stuck ? 'Going nowhere? Hold R to go back to your last checkpoint' : g.tip, keys = stuck ? ['R'] : g.keys, id = tip + keys; tipT = id === tipKey ? 0 : tipT + dt;
+  if (id !== tipKey && (tipT > .22 || !tipKey)) { tipKey = id; const t = document.createElement('span'); t.textContent = tip; $('hint').replaceChildren(...keys.map(cap), t); $('hint').classList.toggle('on', !!tip); $('hint').classList.toggle('wait', !!g.wait && !stuck); }
+  const at = g.at, d = at ? Math.hypot(at[0] - me[0], at[1] + .55 - me[1], at[2] - me[2]) : 0; view.goTo = at && !(g.wait && d < .6) ? at : null;
+  // Where to press it: on the thing you should face if there is one, else on the spot you are heading for
+  const face = g.keys.length && g.look, p = face ? g.look : at, m = $('mark'); if (!p || g.lost || !face && d < .9 && !g.keys.length || g.wait && d < 1.2) { m.classList.remove('on'); return; }
+  const q = view.project([p[0], p[1] + (face ? .2 : .9), p[2]]), show = g.keys.filter((k) => k !== 'W' && k !== 'R'), near = show.length && (face || d < 4.5); m.classList.add('on'); m.classList.toggle('off', q.off); m.style.transform = `translate(${q.x}px,${clamp(q.y, $('goal').offsetTop + $('goal').offsetHeight + 46, innerHeight - 160)}px) translate(-50%,-50%)`; $('markArrow').style.transform = `rotate(${q.off ? q.a : Math.PI / 2}rad)`;
+  const key = near ? show.join() : ''; if (m.dataset.k !== key) { m.dataset.k = key; $('markKeys').replaceChildren(...(near ? show.flatMap((k) => [cap(k), Object.assign(document.createElement('span'), { textContent: DO[k] })]) : [])); }
+}
 function hud(dt) {
-  const sim = game.sim, me = game.player, S = sim.S; hintT -= dt;
-  if (hintT <= 0) { hintT = .25; const h = kitchen.hints.find((x) => sim.inBox(me.feet, x.box) && !(x.until && S[x.until] >= 1)); if (h) $('hint').textContent = h.text; hintId = h?.id || ''; $('hint').classList.toggle('on', !!h); }
+  const sim = game.sim, S = sim.S; guideHud(dt);
+  backT = keys.has('KeyR') && screen === 'play' && game.player.alive ? backT + dt : 0; $('back').classList.toggle('on', backT > .08); $('backBar').style.width = Math.min(1, backT / .7) * 100 + '%'; if (backT > .7) { backT = 0; keys.delete('KeyR'); goBack(); }
   $('who').textContent = NAME[game.active]; $('arts').textContent = `${sim.artifacts.filter((a) => S['art_' + a.id]).length} of ${sim.artifacts.length} artifacts`;
   const d = view.drawn[1 - game.active], q = view.project([d[0], d[1] + 1.05, d[2]]), tag = $('friendTag'), dist = Math.hypot(...d.map((x, i) => x - view.drawn[game.active][i])); tag.classList.toggle('off', q.off); tag.style.opacity = q.off || dist > 5 ? 1 : 0;
   tag.style.transform = `translate(${q.x}px,${q.y}px) translate(-50%,-100%)`; tag.firstChild.textContent = NAME[1 - game.active]; tag.lastChild.style.transform = `rotate(${q.a}rad)`;
@@ -178,6 +196,7 @@ function effects(list) {
     if (e.type === 'jump') sh.bump(2.6); if (e.type === 'dash') sh.bump(-1.5);
     if (e.type === 'die' && pos) { view.grains.burst(pos, e.p, 160, 6); for (let i = 0; i < 9; i++) view.grains.puff(pos, [Math.sin(i * .7) * 4, 2, Math.cos(i * .7) * 4], 1.3, .7, e.p ? '#6b5648' : '#ffffff', .4); if (e.p === game.active) view.shake = .8; }
     if (e.type === 'hurt') { if (e.p === game.active) view.shake = .7; for (let i = 0; i < 6; i++) view.grains.puff(pos, [Math.sin(i) * 2, 3, Math.cos(i) * 2], 1, .7, '#ffd9c2', .35); }
+    if (e.type === 'respawn' && e.p === game.active) { yaw = kitchen.checkpoints[game.player.checkpoint].yaw || 0; turnV = 0; pitch = -.22; }
     if (e.type === 'respawn') for (let i = 0; i < 8; i++) view.grains.puff(pos, [Math.sin(i * .8) * 3, 1, Math.cos(i * .8) * 3], .9, .5, '#fff6e2', .4);
     if (e.type === 'sneeze') { view.grains.burst(pos, 1, 90, 5); for (let i = 0; i < 8; i++) view.grains.puff(pos, [-6 - Math.random() * 4, Math.random() * 2, (Math.random() - .5) * 5], 1.6, .8, '#dfeef4', .4); }
     if (e.type === 'icebreak') { view.shake = .8; view.grains.burst(pos, 0, 420, 8); toast('Ice, broken'); }
@@ -193,15 +212,15 @@ function startAttract() { attract?.end?.(); attract = new Game({ R: RAPIER, leve
 function titleCam(t) { const a = Math.sin(t * .12) * .1; view.camAt.set(-15.9, 9.75, -16.6); view.camera.position.set(-15.9 + Math.sin(.42 + a) * 4.6, 10.25, -16.6 + Math.cos(.42 + a) * 4.6); view.camera.lookAt(view.camAt); if (view.dof) view.dof.cocMaterial.focusDistance = 4.4; }
 
 let last = performance.now(), waveT = 3;
-function frame(hidden = false) {
-  const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now; const g = game || attract; if (!g) return;
+function frame(hidden = false, now = performance.now()) {
+  const dt = Math.max(0, Math.min(.1, (now - last) / 1000)); last = now; const g = game || attract; if (!g) return;
   if (g === attract) { waveT -= dt; const i = emptyInput(); if (waveT < 0) { waveT = 4 + Math.random() * 4; attract.sim.players[Math.random() < .5 ? 0 : 1].in.emote = 1; } else attract.sim.players.forEach((p) => { p.in.emote = 0; }); attract.update(dt, attract.sim.players[0].in.emote ? { ...i, emote: 1 } : i); attract.takeEvents(); attract.sim.players.forEach((p) => { p.checkpoint = 0; }); }
-  else { const paused = g.solo && screen !== 'play' && screen !== 'end'; if (!paused) { g.update(dt, input()); emote = 0; } if (!hidden) effects(g.takeEvents()); else if (g.events.length > 200) g.events.splice(0, 100); }
+  else { const paused = g.solo && screen !== 'play' && screen !== 'end'; if (!paused) { turnKeys(dt); g.update(dt, input()); emote = 0; } if (!hidden) effects(g.takeEvents()); else if (g.events.length > 200) g.events.splice(0, 100); }
   if (hidden) return;
   view.update(dt, g, clamp(g.acc / T.dt)); if (g === attract) titleCam(view.time); else { view.own = g.active; if (!cfg.first && pitch > .95) pitch = Math.max(.95, pitch - dt * 3); view.follow(dt, view.drawn[g.active], yaw, pitch, cfg.first); hud(dt); if (screen === 'play') sound.loops(g.sim, g.player.pos); }
   if (!noDraw) view.render(); if (screen === 'play') view.adapt(dt);
 }
-const loop = () => { requestAnimationFrame(loop); if (!document.hidden) frame(); };
+const loop = (t) => { requestAnimationFrame(loop); if (!document.hidden) frame(false, t); };
 // A hidden tab stops drawing, but the friend still needs our half of the world
 new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)']))).onmessage = () => { if (document.hidden && game && !game.solo) frame(true); };
 
@@ -209,7 +228,7 @@ new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)']))
   try {
     view.quality = cfg.quality; await RAPIER.init(); await document.fonts.load('700 20px "Figtree Variable"').catch(() => {});
     const room = await loadScene('kitchen', manifest, view.renderer, (k, got, all) => { $('bootBar').style.width = k * 100 + '%'; $('bootText').textContent = k < 1 ? `Laying the counter, ${(got / 1e6).toFixed(1)} of ${(all / 1e6).toFixed(1)} MB` : 'Polishing the marble…'; });
-    view.setRoom(room); startAttract(); show('title'); loop();
+    view.setRoom(room); startAttract(); await view.warm().catch((e) => console.warn('warm-up skipped', e.message)); show('title'); requestAnimationFrame(loop);
   } catch (e) { console.error(e); $('bootText').textContent = /webgl/i.test(e.message) ? 'This browser cannot draw 3D. Turn on hardware acceleration in its settings, or try Chrome, Edge or Firefox.' : 'The kitchen did not load. Check your connection and refresh the page.'; }
 })();
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__pot = { get game() { return game; }, get net() { return net; }, get voice() { return voice; }, view, sound, cam: (y, p) => { yaw = y; pitch = p; }, keys, setLocked: (v) => { locked = v; document.body.classList.toggle('free', !v); } };

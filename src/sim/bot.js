@@ -17,12 +17,12 @@ export class Bot {
   }
   /** Drive this shaker from now on. */
   take(index) {
-    this.index = index; this.hop = null; this.route = null; this.path = null; this.mem = {}; this.timers = {}; this.slow = 0; this.still = 0; this.stuck = 0; this.jumpT = 0; this.text = ''; this.textT = 0; this.wait = 0; this.time = 0; this.mark = null; this.idle = 0; this.call = 0; this.lastHuman = null; this.out = emptyInput(); this.fresh = true;
+    this.index = index; this.hop = null; this.route = null; this.path = null; this.mem = {}; this.timers = {}; this.slow = 0; this.still = 0; this.stuck = 0; this.jumpT = 0; this.text = ''; this.textT = 0; this.wait = 0; this.time = 0; this.mark = null; this.idle = 0; this.call = 0; this.lastHuman = null; this.patience = 0; this.tries = 0; this.out = emptyInput(); this.fresh = true;
   }
   get me() { return this.sim.players[this.index]; }
   get human() { return this.sim.players[1 - this.index]; }
   /** What it is saying right now: shown for a while, then repeated now and then for as long as it stays true. */
-  get speech() { const t = this.textT % 16; return this.text && t > .35 && t < 6.5 ? this.text : ''; }
+  get speech() { const t = this.textT % (this.patience > 6 ? 9 : 16); return this.text && t > .35 && t < 6.5 ? this.text : ''; }
   say(text) { this.said = text; }
 
   think(dt) {
@@ -30,12 +30,22 @@ export class Bot {
     if (!me.alive) { this.hop = this.route = null; this.mem = {}; this.stuck = 0; this.mark = null; return o; }
     if (this.human.grounded && this.human.alive) this.lastHuman = this.human.feet;
     if (this.human.emoteT > 1.5) this.call = 7; this.call = Math.max(0, this.call - dt);
+    // How long has the player been standing about? Then we take the lead and speak up sooner
+    const hv = this.human.vel; this.patience = Math.hypot(hv[0], hv[2]) > 1 || this.human.spraying || !this.human.alive ? 0 : this.patience + dt;
     this.speedNow = Math.hypot(me.vel[0], me.vel[2]);
-    if (this.hop) this.runHop(); else this.brain.think(this);
-    if (!o.mx && !o.mz && !o.spray) { const h = sub(this.human.pos, me.pos); if (Math.hypot(h[0], h[2]) < 14) o.look = Math.atan2(h[0], h[2]); }
+    if (this.hop) this.runHop(); else if (!this.climbOff()) this.brain.think(this);
+    if (!o.mx && !o.mz && !o.spray && o.look === undefined) { const h = sub(this.human.pos, me.pos); if (Math.hypot(h[0], h[2]) < 14) o.look = Math.atan2(h[0], h[2]); }
     if (this.said !== this.text) { this.text = this.said; this.textT = 0; } else this.textT += dt;
     this.watchdog(dt); return o;
   }
+  /** Landed on the player's head? Step off, towards wherever there is floor. */
+  climbOff() {
+    const me = this.me, h = this.human; if (!me.grounded || me.groundBody?.handle !== h.body.handle) { this.off = null; return false; }
+    if (!this.off) { const p = h.feet, a0 = Math.atan2(me.pos[0] - p[0], me.pos[2] - p[2]); this.off = [0, 1, -1, 2, -2, 3, -3, 4].map((k) => a0 + k * .785).map((a) => [Math.sin(a), Math.cos(a)]).find((d) => this.floor(p[0] + d[0] * 1.2, p[2] + d[1] * 1.2, p[1]) !== null && this.ray([p[0], p[1] + .5, p[2]], [d[0], 0, d[1]], 1.4) === null) || [Math.sin(a0), Math.cos(a0)]; }
+    this.out.mx = this.off[0]; this.out.mz = this.off[1]; return true;
+  }
+  /** Turn towards something, to show where to go. */
+  point(at) { const p = this.me.pos; this.out.look = Math.atan2(at[0] - p[0], at[2] - p[2]); }
   /** Seconds a condition has been true without a break. */
   held(name, on) { const t = this.timers[name]; if (!on) { delete this.timers[name]; return 0; } this.timers[name] ??= this.time; return this.time - this.timers[name]; }
 
@@ -49,7 +59,7 @@ export class Bot {
   /** Can we stroll from a to b in a straight line: no wall, no hole, no big step, nothing hot? */
   walkable(a, b) {
     const d = [b[0] - a[0], 0, b[2] - a[2]], l = Math.hypot(d[0], d[2]); if (Math.abs(a[1] - b[1]) > .75) return false; if (l < .3) return true; const u = [d[0] / l, 0, d[2] / l];
-    if (this.ray([a[0], Math.max(a[1], b[1]) + .6, a[2]], u, l) !== null) return false;
+    for (const w of [0, .3, -.3]) if (this.ray([a[0] + u[2] * w, Math.max(a[1], b[1]) + .6, a[2] - u[0] * w], u, l) !== null) return false; // room for our shoulders too
     let y = a[1], gap = 0; for (let s = .3; s < l; s += .3) { const f = this.floor(a[0] + u[0] * s, a[2] + u[2] * s, y); if (f === null) { if (++gap > 1) return false; continue; } gap = 0; if (Math.abs(f - y) > .4) return false; y = f; } return true;
   }
 
@@ -87,7 +97,7 @@ export class Bot {
     if (!this.route || this.route.target !== target || (this.time > this.route.until && me.grounded)) {
       const { c, next } = this.costs(target), at = this.nearest(f, c); this.route = { target, next, at, until: this.time + .5 }; if (!at) this.want = true;
     }
-    const r = this.route; if (!r.at) return false; const n = this.nodes[r.at], last = r.at === target;
+    const r = this.route; if (!r.at) { this.comeDown(); return false; } const n = this.nodes[r.at], last = r.at === target;
     if (flat(n, f) < (last ? tol : .38) && Math.abs(n[1] - f[1]) < .8) {
       if (last) { this.steer(n[0], n[2]); return true; }
       const l = r.next[r.at]; if (!l || !me.grounded) return false; if (l.open && !l.open(this.sim.S)) { this.route = null; return false; }
@@ -95,12 +105,14 @@ export class Bot {
     }
     const m = this.nodes[r.at]; this.steer(m[0], m[2]); return false;
   }
+  /** Standing on something that is not on the map, like the rolling pin: hop down to the closest place that is. */
+  comeDown() { const f = this.me.feet; let best = null, bd = 5; for (const id in this.nodes) { const n = this.nodes[id], d = flat(n, f), drop = f[1] - n[1]; if (drop > -.3 && drop < 3 && d < bd) { bd = d; best = n; } } if (best) this.steer(best[0], best[2], { bold: true }); }
   /** Keep the human company without crowding them. */
   near(dist = 1.7) {
     const t = this.lastHuman; if (!t) return false; const f = this.me.feet, d = flat(t, f), same = Math.abs(t[1] - f[1]) < .8;
     if (same && d < dist + (this.mem.moving ? 0 : .7)) { this.mem.moving = false; if (d < .75) this.steer(f[0] + (f[0] - t[0]) * 2, f[2] + (f[2] - t[2]) * 2, { hop: false }); return true; }
     this.mem.moving = true; if (this.time > (this.seeT || 0)) { this.seeT = this.time + .25; this.see = this.walkable(f, t); this.theirs = this.see ? null : this.nearest(t); }
-    if (this.see) this.steer(t[0], t[2]); else if (this.theirs) { if (this.goto(this.theirs)) this.want = false; } return false;
+    if (this.see) this.steer(t[0], t[2]); else if (this.theirs) { if (this.goto(this.theirs)) this.want = false; } else if (!this.nearest(f)) this.comeDown(); return false;
   }
 
   // ---- working together ------------------------------------------------------------
@@ -109,7 +121,7 @@ export class Bot {
     const h = this.human, me = this.me, hf = h.feet, f = me.feet, m = this.mem.boost ??= { t: 0, rest: 0 }; if (h.spraying && m.t === 0) return void this.near(1.2); // they want to lift us instead
     if (m.rest > 0) { m.rest -= this.dt; return; }
     if (m.t === 0) {
-      if (!h.grounded || Math.abs(hf[1] - f[1]) > .8) return; const d = flat(hf, f), u = dir || [(hf[0] - f[0]) / (d || 1), 0, (hf[2] - f[2]) / (d || 1)], spot = [hf[0] - u[0], hf[1], hf[2] - u[2]];
+      if (h.grounded && f[1] - hf[1] > .6) return void this.steer(hf[0], hf[2], { bold: true }); if (!h.grounded || hf[1] - f[1] > .8) return; const d = flat(hf, f), u = dir || [(hf[0] - f[0]) / (d || 1), 0, (hf[2] - f[2]) / (d || 1)], spot = [hf[0] - u[0], hf[1], hf[2] - u[2]];
       const there = flat(spot, f) < .5 || d > .7 && d < 1.7 && this.speedNow < .8 && this.held('boostWait', true) > 1.6; if (!there) { if (this.walkable(f, spot)) this.steer(spot[0], spot[2]); else this.near(1.1); return; }
       if (this.held('boostReady', Math.hypot(h.vel[0], h.vel[2]) < 1.5) < .35) return;
     }
@@ -122,7 +134,9 @@ export class Bot {
   /** Never leave the player waiting on a lost partner: if we cannot get anywhere, start again from the furthest checkpoint. */
   watchdog(dt) {
     const p = this.me.pos; if (!this.mark || len(sub(p, this.mark)) > 1.2 || !this.want && !this.hop) { this.mark = p; this.stuck = 0; } else this.stuck += dt;
-    if (this.stuck > 3 && this.stuck < 3 + dt * 1.5) { this.route = this.hop = null; delete this.mem.job; } if (this.stuck > 9) this.lost();
+    const n = Math.floor(this.stuck / 1.3); if (this.stuck === 0) this.tries = 0; // getting nowhere: think again, then back off and take a run at it, then give up quickly
+    if (n > this.tries) { this.tries = n; this.route = this.hop = null; if (n > 1) delete this.mem.job; if (n > 1 && this.me.grounded) { const a = this.me.yaw + 2.2 + n, f = this.me.feet, to = [f[0] + Math.sin(a), f[1], f[2] + Math.cos(a)]; if (this.floor(to[0], to[2], f[1]) !== null) this.hopTo(to); } }
+    if (this.stuck > 6) this.lost();
   }
   lost() { const me = this.me; me.checkpoint = Math.max(me.checkpoint, this.human.checkpoint); me.invuln = 0; me.die('lost'); this.stuck = 0; this.timers = {}; this.lostCount = (this.lostCount || 0) + 1; }
 }

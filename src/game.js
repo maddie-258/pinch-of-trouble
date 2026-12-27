@@ -16,12 +16,13 @@ export class Game {
     this.sim = new Sim(o.R, o.level, o.geo, { host: this.host, local: this.solo ? [0, 1] : [this.me] });
     if (o.resume) this.restore(o.resume);
     this.bot = this.solo && o.brain ? new Bot(this.sim, 1 - o.me, o.brain) : null;
+    this.guide = o.Guide ? new o.Guide(this.sim, o.me, this.solo) : null;
     this.arts = Object.fromEntries(this.sim.artifacts.map((a) => [a.id, this.sim.S['art_' + a.id]]));
     if (this.net) { this.onFast = (m) => this.fast(m); this.onMsg = (m) => this.msg(m); this.net.on('fast', (m) => this.onFast?.(m)); this.net.on('msg', (m) => this.onMsg?.(m)); }
   }
   get player() { return this.sim.players[this.active]; }
   get friend() { return this.sim.players[1 - this.active]; }
-  swap() { if (!this.solo) return; const p = this.player; p.in = { ...p.in, mx: 0, mz: 0, jump: false, dash: false, emote: 0 }; this.active = 1 - this.active; this.bot?.take(1 - this.active); this.events.push({ type: 'swap', p: this.active }); }
+  swap() { if (!this.solo) return; const p = this.player; p.in = { ...p.in, mx: 0, mz: 0, jump: false, dash: false, emote: 0 }; this.active = 1 - this.active; this.bot?.take(1 - this.active); this.guide?.take(this.active); this.events.push({ type: 'swap', p: this.active }); }
 
   state() { return { level: this.level.id, S: this.sim.snapshot().S, cp: this.sim.players.map((p) => p.checkpoint), time: this.time }; }
   restore(r) {
@@ -35,12 +36,12 @@ export class Game {
   update(dt, input) {
     if (!this.running) return 0;
     this.acc = Math.min(this.acc + dt, 0.12); let steps = 0;
-    this.time += dt;
+    this.time += dt; this.guide?.update(dt);
     while (this.acc >= T.dt) {
       this.acc -= T.dt; steps++;
       this.player.in = input; if (this.bot) this.friend.in = this.bot.think(T.dt); if (this.net) this.interpolate();
       this.prev = this.sim.players.map((p) => ({ p: p.pos, q: p.rot }));
-      this.prevProps = this.sim.props.map((p) => p.pos);
+      this.prevProps = this.sim.props.map((p) => ({ p: p.pos, q: p.rot })); this.prevMovers = Object.fromEntries(Object.entries(this.sim.movers).map(([n, m]) => [n, { p: m.pos, q: m.rot }]));
       this.sim.step();
       for (const e of this.sim.events) { this.events.push(e); if (this.net && e.type !== 'grab') this.net.send({ t: 'ev', e }); if (e.type === 'checkpoint' || e.type === 'win') this.save(); if (e.type === 'levelDone') clearSave(); }
       this.sim.events.length = 0;

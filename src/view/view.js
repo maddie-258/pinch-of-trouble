@@ -4,6 +4,7 @@ import { N8AOPostPass } from 'n8ao';
 import { bakeMaterial } from './assets.js';
 import { ShakerView } from './shaker.js';
 import { Grains } from './grains.js';
+import { Marker } from './marker.js';
 import { clamp, lerp } from '../sim/vec.js';
 
 const SUN = new THREE.Vector3(.80, .36, .42).normalize(); // matches tools/lighting.py
@@ -57,14 +58,14 @@ export class View {
       const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex(), color: '#ffd9a0', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .55 })); halo.scale.setScalar(3); g.add(halo);
       g.position.set(...a.pos); this.levelGroup.add(g); return { a, g, halo, k: 1 };
     });
-    this.snapCam = true;
+    this.levelGroup.add((this.marker = new Marker()).root); this.snapCam = true;
   }
   setQuality(q) {
     this.quality = q; const o = QUALITY[q]; if (!this.sun) return;
     this.sun.shadow.mapSize.set(o.shadow, o.shadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null;
-    this.composer?.dispose(); const c = this.composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType }); c.addPass(new RenderPass(this.scene, this.camera));
+    this.auto = 1; this.cap = undefined; this.lite = false; this.aoPass = this.dofPass = null; this.composer?.dispose(); const c = this.composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType }); c.addPass(new RenderPass(this.scene, this.camera));
     if (o.ao) { const a = new N8AOPostPass(this.scene, this.camera, 1, 1); Object.assign(a.configuration, { aoRadius: 1.3, distanceFalloff: .6, intensity: 2.6, halfRes: !!o.aoHalf, gammaCorrection: false, aoSamples: 12, denoiseSamples: 6 }); this.aoPass = a; c.addPass(a); }
-    const fx = []; if (o.dof) { this.dof = new DepthOfFieldEffect(this.camera, { focusDistance: 5, focusRange: 9, bokehScale: 1.6, resolutionScale: .5 }); c.addPass(new EffectPass(this.camera, this.dof)); } else this.dof = null;
+    const fx = []; if (o.dof) { this.dof = new DepthOfFieldEffect(this.camera, { focusDistance: 5, focusRange: 9, bokehScale: 1.6, resolutionScale: .5 }); c.addPass(this.dofPass = new EffectPass(this.camera, this.dof)); } else this.dof = null;
     if (o.bloom) fx.push(new BloomEffect({ intensity: .35, luminanceThreshold: 1.6, luminanceSmoothing: .4, mipmapBlur: true, radius: .72 }));
     fx.push(new ToneMappingEffect({ mode: ToneMappingMode.AGX }), new BrightnessContrastEffect({ contrast: .17, brightness: .015 }), new HueSaturationEffect({ saturation: .2 }), new VignetteEffect({ darkness: .38, offset: .32 }));
     if (o.smaa) fx.push(new SMAAEffect({ preset: SMAAPreset.MEDIUM })); c.addPass(new EffectPass(this.camera, ...fx)); this.resize();
@@ -73,10 +74,18 @@ export class View {
     const w = innerWidth, h = innerHeight; this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, QUALITY[this.quality].scale) * this.auto); this.renderer.setSize(w, h, false); this.composer?.setSize(w, h, false);
   }
-  /** Lower the resolution when the machine cannot keep up, raise it again when it can. */
+  /** Lower the resolution quickly when the machine cannot keep up. Raise it rarely, and never back to a level that just failed. */
   adapt(dt) {
-    this.avg = lerp(this.avg ?? dt, dt, .04); this.slow += dt; if (this.slow < 2.5) return; this.slow = 0;
-    const a = this.avg > 1 / 44 ? Math.max(.5, this.auto - .12) : this.avg < 1 / 57 ? Math.min(1, this.auto + .06) : this.auto; if (Math.abs(a - this.auto) > .01) { this.auto = a; this.resize(); }
+    if (dt > .09) return; this.avg = lerp(this.avg ?? dt, dt, .04); this.slow += dt; this.good = this.avg < 1 / 57 ? (this.good || 0) + dt : 0; if (this.slow < 1.8) return;
+    if (this.avg > 1 / 48) {
+      this.slow = this.good = 0; if (this.auto > .5) { this.cap = this.auto - .01; this.auto = Math.max(.5, this.auto * (this.avg > 1 / 32 ? .75 : .87)); this.resize(); }
+      else if (!this.lite) { this.lite = true; if (this.aoPass) this.aoPass.enabled = false; if (this.dofPass) this.dofPass.enabled = false; } // last resort: drop the costliest finishing touches
+    } else if (this.good > 25 && this.auto < 1 && this.auto * 1.1 < (this.cap ?? 9)) { this.slow = this.good = 0; this.auto = Math.min(1, this.auto * 1.1); this.resize(); }
+  }
+  /** Prepare every material, texture and shadow while the loading bar is still up, so nothing stops to load in the middle of a jump. */
+  async warm() {
+    const was = []; this.scene.traverse((o) => { if (o.isMesh || o.isSprite || o.isGroup) { was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; } });
+    try { this.renderer.setRenderTarget(this.composer.inputBuffer); await this.renderer.compileAsync(this.scene, this.camera); this.renderer.setRenderTarget(null); this.render(); } finally { for (const [o, v, f] of was) { o.visible = v; o.frustumCulled = f; } }
   }
 
   follow(dt, target, yaw, pitch, first = false) {
@@ -84,7 +93,7 @@ export class View {
     this.eye = clamp((this.eye ?? +first) + (first ? dt : -dt) * 5.5); const own = this.shakers[this.own]; if (this.stand) this.stand.visible = false;
     if (this.eye < 1) this.behind(dt, target, yaw, pitch); if (this.eye <= 0) return this.lens(52);
     const cp = Math.cos(pitch), d = [Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp], p = this.sim.players[this.own], k = this.eye * this.eye * (3 - 2 * this.eye), sp = Math.hypot(p.vel[0], p.vel[2]);
-    this.bobT = (this.bobT || 0) + dt * sp * 2.6; this.bob = lerp(this.bob || 0, p.grounded ? Math.min(1, sp / 5) * .022 : 0, Math.min(1, dt * 9)); this.eyeY = this.eyeY === undefined || this.eye < 1 || Math.abs(target[1] - this.eyeY) > 1.5 ? target[1] : lerp(this.eyeY, target[1], Math.min(1, dt * 24));
+    this.bobT = (this.bobT || 0) + dt * sp * 2.6; this.bob = lerp(this.bob || 0, p.grounded ? Math.min(1, sp / 5) * .022 : 0, ease(dt, 9)); this.eyeY = this.eyeY === undefined || this.eye < 1 || Math.abs(target[1] - this.eyeY) > 1.5 ? target[1] : lerp(this.eyeY, target[1], ease(dt, 24));
     this.shake = this.eye === 1 ? Math.max(0, this.shake - dt * 2.2) : this.shake; const s = this.shake * this.shake * .1, e = [target[0] + Math.sin(this.time * 61) * s, this.eyeY + .3 + Math.abs(Math.sin(this.bobT)) * this.bob + Math.sin(this.time * 53) * s, target[2]];
     if (this.eye === 1) { this.camera.position.set(...e); this.camAt.set(target[0], target[1] + .62, target[2]); this.dist = 1.2; this.snapCam = false; } else { this.camera.position.lerp(tmp.set(...e), k); }
     this.camera.lookAt(tmp.copy(this.camera.position).add(aim.set(...d).multiplyScalar(4).lerp(tmp2.copy(this.camAt).sub(this.camera.position), 1 - k))); this.lens(lerp(52, 74, k));
@@ -101,8 +110,8 @@ export class View {
     const back = dir.map((x) => -x); let want = reach(at, back, 5.3), lift = 0;
     // Squeezed against a wall: swing up over the shaker, along a line with nothing in the way
     if (want < 2.8) { let best = want; for (const h of [2, 4, 7, 12]) { const v = [back[0] * 4.5, back[1] * 4.5 + h, back[2] * 4.5], n = Math.hypot(...v), w = reach(at, v.map((x) => x / n), 4.8); if (w > best + .5) { best = w; want = 4.5 * w / n; lift = h * w / n; } if (best > 3.4) break; } }
-    want = Math.max(.3, want); this.lift = lerp(this.lift ?? 0, lift, Math.min(1, dt * 7)); this.dist = want < this.dist ? lerp(this.dist, want, Math.min(1, dt * 22)) : lerp(this.dist, want, Math.min(1, dt * 3.5));
-    const a = this.camAt, t = new THREE.Vector3(...at); if (this.snapCam || a.distanceTo(t) > 8) { a.copy(t); this.snapCam = false; } else { a.x = lerp(a.x, t.x, Math.min(1, dt * 20)); a.z = lerp(a.z, t.z, Math.min(1, dt * 20)); a.y = lerp(a.y, t.y, Math.min(1, dt * 9)); }
+    want = Math.max(.3, want); this.lift = lerp(this.lift ?? 0, lift, ease(dt, 7)); this.dist = want < this.dist ? lerp(this.dist, want, ease(dt, 22)) : lerp(this.dist, want, ease(dt, 3.5));
+    const a = this.camAt, t = new THREE.Vector3(...at); if (this.snapCam || a.distanceTo(t) > 8) { a.copy(t); this.snapCam = false; } else { a.x = lerp(a.x, t.x, ease(dt, 20)); a.z = lerp(a.z, t.z, ease(dt, 20)); a.y = lerp(a.y, t.y, ease(dt, 9)); }
     this.camPos.set(a.x - dir[0] * this.dist, a.y - dir[1] * this.dist + this.lift, a.z - dir[2] * this.dist); this.shake = Math.max(0, this.shake - dt * 2.2); const s = this.shake * this.shake * .22;
     this.camera.position.set(this.camPos.x + Math.sin(this.time * 61) * s, this.camPos.y + Math.sin(this.time * 53) * s, this.camPos.z); this.camera.lookAt(a);
     const near = Math.hypot(this.dist, this.lift); if (near < 1.25 && this.shakers[this.own]) this.shakers[this.own].root.visible = false; // never look out through your own lid
@@ -112,18 +121,20 @@ export class View {
   /** @param alpha how far we are between two physics steps */
   update(dt, game, alpha) {
     this.time += dt; const sim = this.sim;
-    for (const n in sim.movers) { const o = this.nodes[n], m = sim.movers[n]; if (o) { const p = m.pos, q = m.rot; o.position.lerp(tmp.set(...p), Math.min(1, dt * 40)); o.quaternion.set(...q); } }
+    // Everything is drawn from the same instant between two physics steps, turned as well as moved, so nothing shakes against what it stands on
+    const between = (a, b) => { const p = b.pos, q = b.rot; if (!a || Math.hypot(p[0] - a.p[0], p[1] - a.p[1], p[2] - a.p[2]) > 2) return { p, q }; q0.set(...a.q).slerp(q1.set(...q), alpha); return { p: [0, 1, 2].map((k) => lerp(a.p[k], p[k], alpha)), q: [q0.x, q0.y, q0.z, q0.w] }; };
+    for (const n in sim.movers) { const o = this.nodes[n]; if (o) { const t = between(game?.prevMovers?.[n], sim.movers[n]); o.position.set(...t.p); o.quaternion.set(...t.q); } }
     if (this.nodes.sink_board) this.nodes.sink_board.visible = sim.S.boardOut > .01;
-    sim.props.forEach((p, i) => { const o = this.nodes[p.name]; if (!o) return; const b = p.pos, a = game?.prevProps?.[i] || b; o.position.set(lerp(a[0], b[0], alpha), lerp(a[1], b[1], alpha), lerp(a[2], b[2], alpha)); o.quaternion.set(...p.rot); });
+    sim.props.forEach((p, i) => { const o = this.nodes[p.name]; if (!o) return; const t = between(game?.prevProps?.[i], p); o.position.set(...t.p); o.quaternion.set(...t.q); });
     this.drawn = sim.players.map((p, i) => {
-      const b = p.pos, a = game?.prev?.[i]?.p || b, far = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) > 2, pos = far ? b : [0, 1, 2].map((k) => lerp(a[k], b[k], alpha));
-      this.shakers[i].update(dt, p, pos, p.rot, this.time);
+      const { p: pos, q } = between(game?.prev?.[i], p);
+      this.shakers[i].update(dt, p, pos, q, this.time);
       const R = sim.R, h = sim.world.castRay(new R.Ray({ x: pos[0], y: pos[1], z: pos[2] }, { x: 0, y: -1, z: 0 }), 12, true, R.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, p.body), bl = this.blobs[i];
       bl.visible = !!h && p.dead <= 0; if (h) { bl.position.set(pos[0], pos[1] - h.timeOfImpact + .02, pos[2]); const k = clamp(1 - (h.timeOfImpact - .5) / 9); bl.material.opacity = .35 + .45 * k; bl.scale.setScalar(.75 + .25 * k); }
       return pos;
     });
     for (const x of this.arts) { const got = sim.S['art_' + x.a.id]; x.k = clamp(x.k + (got ? -dt * 2 : dt * 2)); x.g.visible = x.k > 0; x.g.scale.setScalar(x.k + (got ? (1 - x.k) * 1.4 * x.k : 0)); x.g.rotation.y = this.time * .8; x.g.position.y = x.a.pos[1] + Math.sin(this.time * 2) * .08 + (1 - x.k) * 1.2; x.halo.material.opacity = .4 + Math.sin(this.time * 3) * .12; }
-    this.levelUpdate(dt, this.time);
+    this.levelUpdate(dt, this.time); { const t = this.goTo, f = this.drawn[this.own ?? 0]; this.marker.update(dt, this.time, t, t ? Math.hypot(t[0] - f[0], t[2] - f[2]) : 0); }
     const inside = this.eye > .5 && sim.players[this.own]; this.grains.eye = inside ? this.camera.position : null; if (inside) { const w = this.drawn[this.own], a = inside.aim; inside.tipPos = [w[0] + a[0] * .5, w[1] + .02 + a[1] * .5, w[2] + a[2] * .5]; }
     this.grains.update(dt);
   }
@@ -136,7 +147,8 @@ export class View {
   /** Where a world point lands on screen, clamped to the edges. */
   project(p) { const v = tmp.set(...p).project(this.camera), behind = v.z > 1; let x = v.x, y = v.y; if (behind) { x = -x; y = -y; } const off = behind || Math.abs(x) > .92 || Math.abs(y) > .86; if (off) { const m = Math.max(Math.abs(x) / .92, Math.abs(y) / .86, .001); x /= m; y /= m; } return { x: (x * .5 + .5) * innerWidth, y: (-y * .5 + .5) * innerHeight, off, a: Math.atan2(-y, x) }; }
 }
-const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), aim = new THREE.Vector3(); let _h; const haloTex = () => { if (_h) return _h; const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), d = g.createRadialGradient(64, 64, 0, 64, 64, 64); d.addColorStop(0, 'rgba(255,255,255,.7)'); d.addColorStop(.3, 'rgba(255,255,255,.18)'); d.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = d; g.fillRect(0, 0, 128, 128); return (_h = new THREE.CanvasTexture(c)); };
+const ease = (dt, k) => 1 - Math.exp(-k * dt); // same feel at any frame rate
+const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), aim = new THREE.Vector3(); let _h; const haloTex = () => { if (_h) return _h; const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), d = g.createRadialGradient(64, 64, 0, 64, 64, 64); d.addColorStop(0, 'rgba(255,255,255,.7)'); d.addColorStop(.3, 'rgba(255,255,255,.18)'); d.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = d; g.fillRect(0, 0, 128, 128); return (_h = new THREE.CanvasTexture(c)); };
 
 let _w; const weave = () => { // chunky woven wool, for the rug
   if (_w) return _w; const n = 256, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); g.fillStyle = '#8d867a'; g.fillRect(0, 0, n, n);

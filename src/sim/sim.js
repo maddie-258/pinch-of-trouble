@@ -135,7 +135,7 @@ export class Sim {
         }
         pr.body.setAngvel(mulO(pr.body.angvel(), 0.985), true);
       }
-      for (const p of this.players) if (p.local && p.alive && this.inBox(p.pos, w.box) && p.feet[1] < lvl - 0.28) p.wet = 1;
+      for (const p of this.players) if (p.local && p.alive && this.inBox(p.pos, w.box) && p.feet[1] < lvl - 0.5) p.wet = 1;
     }
   }
 

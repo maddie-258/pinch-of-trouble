@@ -14,7 +14,7 @@ export class Player {
     this.body = sim.world.createRigidBody(desc);
     // Real mass properties: the weight sits low, like a filled shaker.
     if (local) this.body.setAdditionalMassProperties(T.mass, { x: 0, y: -0.12, z: 0 }, { x: 0.16, y: 0.09, z: 0.16 }, { x: 0, y: 0, z: 0, w: 1 }, true);
-    this.collider = sim.world.createCollider(R.ColliderDesc.capsule(0.12, 0.3).setTranslation(0, 0.04, 0).setDensity(0)
+    this.collider = sim.world.createCollider(R.ColliderDesc.capsule(0.08, 0.36).setTranslation(0, 0.06, 0) /* as wide as the glass */.setDensity(0)
       .setFriction(0.05).setFrictionCombineRule(R.CoefficientCombineRule.Min).setRestitution(0.05), this.body);
     this.probe = new R.Ball(0.2);
     this.in = emptyInput();
@@ -188,7 +188,7 @@ export class Player {
 
     // Balance: a torsion spring keeps us upright. Knock us hard and it goes slack, so we really topple.
     const spraying = this.spraying && Math.hypot(this.aim[0], this.aim[2]) > 0.2;
-    const wantYaw = spraying ? Math.atan2(this.aim[0], this.aim[2]) : ml > 0.05 ? Math.atan2(inp.mx, inp.mz) : inp.look ?? this.yaw;
+    const wantYaw = spraying ? Math.atan2(this.aim[0], this.aim[2]) : inp.look ?? (ml > 0.05 ? Math.atan2(inp.mx, inp.mz) : this.yaw);
     this.yaw = wrap(this.yaw + wrap(wantYaw - this.yaw) * Math.min(1, dt * 14));
     const lean = this.grounded ? 0.02 : 0.01;
     const up = norm([clamp((want[0] - v[0] + base[0]) * lean * 1.6 + want[0] * lean, -0.4, 0.4), 1, clamp((want[2] - v[2] + base[2]) * lean * 1.6 + want[2] * lean, -0.4, 0.4)]);
