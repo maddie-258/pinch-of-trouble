@@ -1,6 +1,7 @@
 // The dining room's living parts: touch pads, napkin ramp, napkin parachute, paper lantern and flame, cloth slide, menu lettering.
 import * as THREE from 'three';
 import { pads } from '../../view/pads.js';
+import { cloths, canvas, weave } from '../../view/cloth.js';
 import { BUTTONS, CORNER, FLAME, SIDE, BAR } from './dining.js';
 import { smooth, lerp } from '../../sim/vec.js';
 
@@ -9,25 +10,9 @@ export function diningView(view, sim) {
   const pad = pads({ env, add, up, S }); for (const k in BUTTONS) pad(BUTTONS[k].pos, 'b_' + k);
   const linen = (stripe, base = '#efe6d6') => phys({ map: weave(base, stripe), roughness: .96, side: THREE.DoubleSide, sheen: .4, sheenRoughness: .8, sheenColor: new THREE.Color('#fff4e4') });
 
-  // A long cloth that unrolls down a slope: a strip that grows, with the rest of the roll at its end
-  const unroll = (mover, len, half, thick, wide, mat, r0, r1, lipped, key) => {
-    const h = mover.home, q = new THREE.Quaternion(...mover.homeQ), along = lipped ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0), across = lipped ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1), n = 90, w = lipped ? 26 : 8;
-    const g = new THREE.BufferGeometry(), pos = new Float32Array((n + 1) * (w + 1) * 3), uv = new Float32Array((n + 1) * (w + 1) * 2), ix = [];
-    for (let i = 0; i <= n; i++) for (let j = 0; j <= w; j++) { const k = i * (w + 1) + j; uv[k * 2] = j / w; uv[k * 2 + 1] = i / n * len / (wide * 2); if (i < n && j < w) ix.push(k, k + 1, k + w + 1, k + 1, k + w + 2, k + w + 1); }
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(ix);
-    const m = add(new THREE.Mesh(g, mat)); m.position.set(...h); m.quaternion.copy(q); m.castShadow = m.receiveShadow = true; m.frustumCulled = false;
-    const roll = add(new THREE.Mesh(new THREE.CylinderGeometry(1, 1, wide * 2, 40).rotateX(lipped ? 0 : Math.PI / 2).rotateZ(lipped ? Math.PI / 2 : 0), mat)); roll.castShadow = roll.receiveShadow = true; let last = -1; const a = new THREE.Vector3();
-    up.push(() => {
-      const k = S[key]; if (k !== last) {
-        last = k; for (let i = 0; i <= n; i++) for (let j = 0; j <= w; j++) { const s = (-.5 + i / n * k) * len, u = (j / w * 2 - 1) * wide, e = Math.max(0, Math.abs(u) - (wide - .42)) / .42, lip = lipped ? Math.sin(Math.min(1, e) * Math.PI * .62) * .62 : 0; a.copy(along).multiplyScalar(s).addScaledVector(across, u - (lipped ? Math.sign(u) * e * e * .12 : 0)); a.y += thick + .015 + lip + (lipped ? 0 : Math.sin(s * 3.1 + j) * .012); const o = (i * (w + 1) + j) * 3; pos[o] = a.x; pos[o + 1] = a.y; pos[o + 2] = a.z; }
-        g.attributes.position.needsUpdate = true; g.computeVertexNormals();
-      }
-      const r = lerp(r0, r1, k); m.visible = k > .005; roll.visible = k < .995; a.copy(along).multiplyScalar((-.5 + k) * len + r * .4); a.y += thick + r; a.applyQuaternion(q); roll.position.set(h[0] + a.x, h[1] + a.y, h[2] + a.z); roll.scale.set(lipped ? 1 : r, r, r); roll.quaternion.copy(q); if (lipped) roll.rotateX(k * len / .5); else roll.rotateZ(-k * len / .4);
-    });
-    if (lipped) roll.scale.x = 1;
-  };
-  unroll(sim.movers.ramp, 6.02, 1, .1, .95, linen('#c8694a'), .46, .12, false, 'rampK');
-  unroll(sim.movers.slide, 27.1, 1, .15, 2.1, linen('#c8694a', '#e9c7a6'), .95, .2, true, 'runK');
+  const unroll = cloths({ add, up, S });
+  unroll(sim.movers.ramp, { len: 6.02, thick: .1, wide: .95, mat: linen('#c8694a'), r0: .46, r1: .12, axis: 'x', key: 'rampK' });
+  unroll(sim.movers.slide, { len: 27.1, thick: .15, wide: 2.1, mat: linen('#c8694a', '#e9c7a6'), r0: .95, r1: .2, axis: 'z', lip: .62, key: 'runK' });
 
   // The napkin: lies on the bar, fills like a parachute, settles on the sideboard
   const N = 26, ng = new THREE.PlaneGeometry(1, 1, N, N), nap = add(new THREE.Mesh(ng, linen('#7f9a86', '#f3ebdc'))); nap.castShadow = nap.receiveShadow = true; nap.frustumCulled = false; let fill = 0;
@@ -64,13 +49,6 @@ export function diningView(view, sim) {
     m.position.set(.13, 3.5, 1.35); hang(n, m, 'print');
   });
   return (dt, time) => { for (const f of up) f(dt, time); };
-}
-const canvas = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
-function weave(base, stripe) {
-  const t = canvas(512, 512, (g) => {
-    g.fillStyle = base; g.fillRect(0, 0, 512, 512); g.fillStyle = stripe; for (const [x, w] of [[34, 20], [64, 7], [441, 7], [458, 20]]) g.fillRect(x, 0, w, 512);
-    for (let i = 0; i < 512; i += 3) { g.fillStyle = `rgba(70,50,35,${.03 + Math.random() * .07})`; g.fillRect(i, 0, 1, 512); g.fillStyle = `rgba(255,255,255,${.03 + Math.random() * .09})`; g.fillRect(0, i, 512, 1); }
-  }); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 const ricePaper = () => canvas(1024, 512, (g) => { g.fillStyle = '#fbf0dc'; g.fillRect(0, 0, 1024, 512); for (let i = 0; i < 900; i++) { g.strokeStyle = `rgba(150,110,60,${Math.random() * .12})`; g.beginPath(); const x = Math.random() * 1024, y = Math.random() * 512; g.moveTo(x, y); g.quadraticCurveTo(x + 20 * Math.random(), y + 14, x + 50 * Math.random(), y + 26 * Math.random()); g.stroke(); } });
 const glowMap = () => canvas(8, 256, (g) => { const d = g.createLinearGradient(0, 256, 0, 0); d.addColorStop(0, '#fff'); d.addColorStop(.45, '#c9a27a'); d.addColorStop(1, '#4a3626'); g.fillStyle = d; g.fillRect(0, 0, 8, 256); });

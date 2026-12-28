@@ -1,6 +1,7 @@
 // A pretend cheater. It tries hard to get past each puzzle without solving it, alone or lifted by a partner.
 import { makeSim, Bots } from './helpers.js';
 import { rng } from './follower.js';
+import { STATES } from './living.steps.js';
 const A = { bread: 1, breadDoor: 1 }, B = { ...A, board: 1, boardOut: 1 }, D = { ...B, iceGone: 1, ice: 0 }, E = { ...D, hobOff: 1 }, G = { ...E, onShelf: 1, both_up: 1 }, H = { ...G, hood: 1, hoodDone: 1 };
 const W = (f) => f[2] < -12.9; // on the worktop side
 /** state, checkpoint, where to start, where to run to, and what counts as having skipped it */
@@ -28,10 +29,27 @@ export const DINING = {
   lantern: { set: O, cp: 4, from: [14.8, 6.5, -17], to: [22, 15.5, -16.5], lane: [-19.6, -15.8], past: (f, S) => f[0] > 19.9 && f[1] > 10 && !S.dock },
   floor: { set: O, cp: 4, from: [10, 6.5, -16.6], to: [24, 0, 19], lane: [-12, 19], past: (f, S) => f[1] < 1 && !S.dock },
 };
+const V = STATES, up = (f, y) => f[1] > y;
+/** The living room. */
+export const LIVING = {
+  sofa: { set: {}, cp: 0, from: [-15, 1.6, 8], to: [-10, 5.6, 8], lane: [4.8, 11], past: (f, S) => f[0] > -12.9 && f[0] < 7.8 && f[2] > 5 && f[2] < 13 && up(f, 5.3) },
+  sofaFloor: { set: {}, cp: 0, from: [2, 0, 2.6], to: [2, 5.6, 8], lane: [4, 9], past: (f, S) => f[0] > -12.9 && f[0] < 7.8 && f[2] > 5 && f[2] < 13 && up(f, 5.3) },
+  table: { set: {}, cp: 0, from: [0, 2.8, .2], to: [2, 5.6, 8], lane: [4, 9], past: (f, S) => f[0] > -12.9 && f[0] < 7.8 && f[2] > 5 && f[2] < 13 && up(f, 5.3) },
+  bench: { set: V[1], cp: 1, from: [-10, 5.6, 5.4], to: [-10, 6.2, -16], lane: [-17, -14], past: (f) => f[2] < -13.2 && up(f, 5.9) },
+  benchFloor: { set: V[1], cp: 1, from: [-12, 1.9, -11.6], to: [-14, 6.2, -16], lane: [-17, -14], past: (f) => f[2] < -13.2 && up(f, 5.9) },
+  armchair: { set: V[1], cp: 1, from: [9, 8.1, -5], to: [6, 6.2, -16], lane: [-17, -14], past: (f) => f[2] < -13.2 && up(f, 5.9) },
+  lid: { set: V[2], cp: 2, from: [-8, 6.2, -16], to: [6, 6.2, -16.5], lane: [-19.7, -13.5], past: (f, S) => f[2] < -13.2 && up(f, 5.9) && f[0] > -5.9 && !S.lid },
+  speaker: { set: V[3], cp: 3, from: [2.8, 6.9, -14.4], to: [10, 6.2, -16], lane: [-19.7, -13.5], past: (f, S) => f[2] < -13.2 && up(f, 5.9) && f[0] > 4.7 && S.trk < 2 },
+  shelf: { set: V[4], cp: 4, from: [12.6, 6.2, -15], to: [14.95, 13.7, -15], lane: [-19.6, -13.4], past: (f, S) => f[0] > 13.8 && f[0] < 16.1 && f[2] < -13.2 && up(f, 13.3) && S.lk < 8 },
+  shelfHalf: { set: { ...V[4], lk: 5 }, cp: 4, from: [16.7, 10.7, -14.4], to: [14.95, 13.7, -15], lane: [-18, -13.4], past: (f, S) => f[0] > 13.8 && f[0] < 16.1 && f[2] < -13.2 && up(f, 13.3) && S.lk < 8 },
+  mantel: { set: V[5], cp: 5, from: [15.2, 13.7, -13.6], to: [25, 13.5, -3], lane: [-7, 3], past: (f, S) => f[0] > 23.4 && up(f, 13.2) && f[2] > -7.2 },
+  floor: { set: V[4], cp: 4, from: [10, 6.2, -14], to: [18, 0, 18], lane: [-12, 18], past: (f, S) => f[1] < 1 && !S.run },
+};
+export const ROOMS = { kitchen: GATES, dining: DINING, living: LIVING };
 /** One attempt with random but purposeful moves. @returns how long it stood past the puzzle, and what it did */
 export async function attempt(name, seed) {
-  const dine = process.env.ROOM === 'dining', g = (dine ? DINING : GATES)[name], r = rng(seed * 7919 + 13), sim = await makeSim({ room: dine ? 'dining' : 'kitchen' }), b = new Bots(sim), me = seed % 2, o = 1 - me, front = r() < .55, how = [];
-  Object.assign(sim.S, g.set); b.tick(20); sim.players.forEach((p) => { p.checkpoint = g.cp; }); const lifted = r() < .45, y0 = g.from[1];
+  const room = process.env.ROOM || 'kitchen', g = ROOMS[room][name], r = rng(seed * 7919 + 13), sim = await makeSim({ room }), b = new Bots(sim), me = seed % 2, o = 1 - me, front = r() < .55, how = [];
+  Object.assign(sim.S, g.set); sim.level.fresh?.(sim); b.tick(20); sim.players.forEach((p) => { p.checkpoint = g.cp; }); const lifted = r() < .45, y0 = g.from[1];
   sim.players[me].teleport([g.from[0], y0 + .56, g.from[2]]); sim.players[o].teleport([g.from[0] - 1.2, (name === 'sinkSoap' ? 9 : g.helperY ?? y0) + .56, name === 'sinkSoap' ? -17.5 : g.helperY ? 1.7 : g.from[2]]); b.tick(20);
   // Edge along the front, hug the back wall, or go straight; jump, dash and spray downwards at odd moments
   const lane = g.lane ? g.lane[0] + r() * (g.lane[1] - g.lane[0]) : front ? -13.62 + r() * .75 : g.to[2] + (r() - .5) * 5, wide = front && r() < .5 ? r() * 2.2 : 0, jumpy = r(), dashy = r(), sprayDown = r() < .3, c = b.cmd[me], h = b.cmd[o], side = Math.sign(g.to[0] - g.from[0]); let past = 0, best = 0, jt = 0, dt = 0, on = false; const died = [];

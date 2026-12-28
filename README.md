@@ -4,7 +4,7 @@ A two-player online co-op game. You are the salt, your friend is the pepper, and
 
 Press **Play with a friend**, then **Get a code** and send it to your friend. They type it in and you are in the same game. No accounts. On your own, **Play solo** gives you a computer partner that takes whichever half of a puzzle you leave open (F calls it over, Tab swaps shakers). C switches between first and third person. It needs a computer with a keyboard and a mouse or trackpad.
 
-The kitchen and the dining room are finished. The rest of the house and the palace come next.
+The kitchen, the dining room and the living room are finished. The rest of the house and the palace come next.
 
 ## Working on it
 
@@ -12,6 +12,7 @@ The kitchen and the dining room are finished. The rest of the house and the pala
     npm run dev      # play locally
     npm test         # physics, puzzles, the solo partner, connection
     ROOM=dining npm test                         # the same checks in the dining room
+    ROOM=living npm test                         # and in the living room
     npm run build && node tests/online.e2e.cjs   # two real browsers joining by code (also: relay, blocked, rooms)
 
 `npm run build` writes the finished website into `docs/`, which GitHub Pages serves from the `main` branch.

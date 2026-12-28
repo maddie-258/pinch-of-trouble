@@ -7,7 +7,7 @@ import { Grains } from './grains.js';
 import { Marker } from './marker.js';
 import { clamp, lerp } from '../sim/vec.js';
 
-const SUN = new THREE.Vector3(.80, .36, .42).normalize(); // matches tools/lighting.py
+const DAY = { dir: [.80, .36, .42], color: '#ffe6c2', power: 6, sky: 1.9 }; // matches tools/lighting.py; a room may bring its own sun
 export const QUALITY = {
   low: { scale: .72, shadow: 1024, ao: false, bloom: false, smaa: false },
   medium: { scale: 1, shadow: 2048, ao: true, bloom: true, smaa: true, aoHalf: true },
@@ -22,10 +22,11 @@ export class View {
     addEventListener('resize', () => this.resize());
   }
   /** Show a room. The one before it leaves the scene and hands back its graphics memory; it can be shown again later. */
-  setRoom(id, room) {
+  setRoom(id, room, light = DAY) {
     const { gltf, lms, env, sky } = room, old = this.roomNow; if (old === room) return; if (old) this.leave(old);
-    this.roomId = id; this.roomNow = room; this.env = env; this.scene.background = sky; this.scene.backgroundBlurriness = .02; this.scene.backgroundIntensity = 1.9; this.scene.add(gltf.scene);
+    this.roomId = id; this.roomNow = room; this.env = env; this.scene.background = sky; this.scene.backgroundBlurriness = .02; this.scene.backgroundIntensity = light.sky; this.scene.add(gltf.scene);
     if (!room.nodes) this.prepare(room); this.nodes = room.nodes;
+    this.sunDir = new THREE.Vector3(...light.dir).normalize(); if (this.sun) { this.sun.color.set(light.color); this.sun.intensity = light.power; } else this.light = light;
     if (!this.sun) this.setUp(env); else for (const s of this.shakers) s.root.traverse((o) => { if (o.material?.envMap) o.material.envMap = env; });
   }
   leave({ gltf, lms, env, sky }) {
@@ -55,7 +56,7 @@ export class View {
   }
   /** Everything that stays the same in every room. */
   setUp(env) {
-    this.sun = new THREE.DirectionalLight('#ffe6c2', 6); this.sun.castShadow = true; const c = this.sun.shadow.camera; c.left = c.bottom = -15; c.right = c.top = 15; c.near = 1; c.far = 110; this.sun.shadow.bias = -.0006; this.sun.shadow.normalBias = .03; this.sun.shadow.radius = 3; this.scene.add(this.sun, this.sun.target);
+    this.sun = new THREE.DirectionalLight(this.light.color, this.light.power); this.sun.castShadow = true; const c = this.sun.shadow.camera; c.left = c.bottom = -15; c.right = c.top = 15; c.near = 1; c.far = 110; this.sun.shadow.bias = -.0006; this.sun.shadow.normalBias = .03; this.sun.shadow.radius = 3; this.scene.add(this.sun, this.sun.target);
     // Soft contact shadow under each shaker: also tells you where you will land
     const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'), d = g.createRadialGradient(64, 64, 4, 64, 64, 64); d.addColorStop(0, 'rgba(0,0,0,.75)'); d.addColorStop(.45, 'rgba(0,0,0,.42)'); d.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = d; g.fillRect(0, 0, 128, 128);
     const bt = new THREE.CanvasTexture(cv); this.blobs = [0, 1].map(() => { const b = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: bt, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })); this.scene.add(b); return b; });
@@ -149,12 +150,12 @@ export class View {
       return pos;
     });
     for (const x of this.arts) { const got = sim.S['art_' + x.a.id]; x.k = clamp(x.k + (got ? -dt * 2 : dt * 2)); x.g.visible = x.k > 0; x.g.scale.setScalar(x.k + (got ? (1 - x.k) * 1.4 * x.k : 0)); x.g.rotation.y = this.time * .8; x.g.position.y = x.a.pos[1] + Math.sin(this.time * 2) * .08 + (1 - x.k) * 1.2; x.halo.material.opacity = .4 + Math.sin(this.time * 3) * .12; }
-    this.levelUpdate(dt, this.time); { const t = this.goTo, f = this.drawn[this.own ?? 0]; this.marker.update(dt, this.time, t, t ? Math.hypot(t[0] - f[0], t[2] - f[2]) : 0); }
+    this.levelUpdate(dt, this.time); { const t = this.goTo, f = this.drawn[this.own ?? 0]; this.marker.update(dt, this.time, t, t ? Math.hypot(t[0] - f[0], t[2] - f[2]) : 0, this.camera.position); }
     const inside = this.eye > .5 && sim.players[this.own]; this.grains.eye = inside ? this.camera.position : null; if (inside) { const w = this.drawn[this.own], a = inside.aim; inside.tipPos = [w[0] + a[0] * .5, w[1] + .02 + a[1] * .5, w[2] + a[2] * .5]; }
     this.grains.update(dt);
   }
   render() {
-    const f = this.camAt; this.sun.target.position.copy(f); this.sun.position.copy(f).addScaledVector(SUN, 60);
+    const f = this.camAt; this.sun.target.position.copy(f); this.sun.position.copy(f).addScaledVector(this.sunDir, 60);
     // Snap the shadow camera to whole texels so edges do not crawl
     const t = 30 / this.sun.shadow.mapSize.x; for (const k of ['x', 'y', 'z']) { const s = Math.round(this.sun.target.position[k] / t) * t - this.sun.target.position[k]; this.sun.target.position[k] += s; this.sun.position[k] += s; }
     this.renderer.info.reset(); this.composer.render();

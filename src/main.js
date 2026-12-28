@@ -135,7 +135,7 @@ async function begin({ me, resume = null }) {
     try {
       if (!built[r.id]) { if (screen !== 'next') { $('nextTitle').textContent = `Off to ${r.the}`; $('nextStats').textContent = ''; } nextBar(r); show('next'); }
       const room = await roomReady(r); if (game !== g) return false; $('nextText').textContent = 'Nearly there…'; await new Promise((f) => setTimeout(f, 30)); if (game !== g) return false;
-      view.setRoom(r.id, room); view.attach(g.sim, r.view); await view.warm().catch((e) => console.warn('warm-up skipped', e.message)); if (game !== g) return false;
+      view.setRoom(r.id, room, r.light); view.attach(g.sim, r.view); await view.warm().catch((e) => console.warn('warm-up skipped', e.message)); if (game !== g) return false;
     } catch (e) { console.error(e); if (game === g) { loading = false; quit(); toast(`${cap1(r.the)} did not load`, 'Check your internet connection, then press Continue to try again.'); alertTitle(`${cap1(r.the)} did not load. Check your internet connection, then press Continue to try again.`); } return false; }
     loading = false; last = performance.now();
   } else view.attach(g.sim, r.view);
@@ -195,21 +195,21 @@ function guideHud(dt) {
   const g = game.guide?.now, me = view.drawn[game.active]; if (!g) return; $('goal').textContent = g.goal; $('goal').classList.toggle('on', !!g.goal);
   // A tip must hold for a moment before it is shown, so nothing flickers while you are in motion
   const stuck = g.stuck && !g.lost, tip = stuck ? 'Going nowhere? Hold R to go back to your last checkpoint' : g.tip, keys = stuck ? ['R'] : g.keys, id = tip + keys; tipT = id === tipKey ? 0 : tipT + dt;
-  if (id !== tipKey && (tipT > .22 || !tipKey)) { tipKey = id; const t = document.createElement('span'); t.textContent = tip; $('hint').replaceChildren(...keys.map(cap), t); $('hint').classList.toggle('on', !!tip); $('hint').classList.toggle('wait', !!g.wait && !stuck); }
+  if (id !== tipKey && (tipT > .22 || !tipKey || g.now)) { tipKey = id; const t = document.createElement('span'); t.textContent = tip; $('hint').replaceChildren(...keys.map(cap), t); $('hint').classList.toggle('on', !!tip); $('hint').classList.toggle('wait', !!g.wait && !stuck); }
   const at = g.at, d = at ? Math.hypot(at[0] - me[0], at[1] + .55 - me[1], at[2] - me[2]) : 0; view.goTo = at && !(g.wait && d < .6) ? at : null;
   // Where to press it: on the thing you should face if there is one, else on the spot you are heading for
   const face = g.keys.length && g.look, p = face ? g.look : at, m = $('mark'); if (!p || g.lost || !face && d < .9 && !g.keys.length || g.wait && d < 1.2) { m.classList.remove('on'); return; }
   const q = view.project([p[0], p[1] + (face ? .2 : .9), p[2]]), show = g.keys.filter((k) => k !== 'W' && k !== 'R'), near = show.length && (face || d < 4.5); m.classList.add('on'); m.classList.toggle('off', q.off); m.style.transform = `translate(${q.x}px,${clamp(q.y, $('goal').offsetTop + $('goal').offsetHeight + 46, innerHeight - 160)}px) translate(-50%,-50%)`; $('markArrow').style.transform = `rotate(${q.off ? q.a : Math.PI / 2}rad)`;
-  const key = near ? show.join() : ''; if (m.dataset.k !== key) { m.dataset.k = key; $('markKeys').replaceChildren(...(near ? show.flatMap((k) => [cap(k), Object.assign(document.createElement('span'), { textContent: DO[k] })]) : [])); }
+  const key = near ? show.join() + (g.land ? '!' : '') : ''; if (m.dataset.k !== key) { m.dataset.k = key; $('markKeys').replaceChildren(...(near ? show.flatMap((k) => [cap(k), Object.assign(document.createElement('span'), { textContent: g.land ? 'As you land' : DO[k] })]) : [])); }
 }
 function hud(dt) {
   const sim = game.sim, S = sim.S; guideHud(dt); { const n = after(game.room); if (n && !files[n.id] && game.player.checkpoint >= game.level.checkpoints.length - 3) fetchRoom(n).catch(() => {}); } // have the next room waiting
   backT = keys.has('KeyR') && screen === 'play' && game.player.alive ? backT + dt : 0; $('back').classList.toggle('on', backT > .08); $('backBar').style.width = Math.min(1, backT / .7) * 100 + '%'; if (backT > .7) { backT = 0; keys.delete('KeyR'); goBack(); }
   $('who').textContent = NAME[game.active]; $('arts').textContent = `${sim.artifacts.filter((a) => S['art_' + a.id]).length} of ${sim.artifacts.length} artifacts`;
-  const d = view.drawn[1 - game.active], q = view.project([d[0], d[1] + 1.05, d[2]]), tag = $('friendTag'), dist = Math.hypot(...d.map((x, i) => x - view.drawn[game.active][i])); tag.classList.toggle('off', q.off); tag.style.opacity = q.off || dist > 5 ? 1 : 0;
+  const d = view.drawn[1 - game.active], q = view.project([d[0], d[1] + 1.05, d[2]]), tag = $('friendTag'), dist = Math.hypot(...d.map((x, i) => x - view.drawn[game.active][i])); tag.classList.toggle('off', q.off); const m = $('mark'), r = m.dataset.k && m.classList.contains('on') && !q.off ? m.getBoundingClientRect() : null; tag.style.opacity = (q.off || dist > 5) && !(r && Math.abs(q.x - r.x - r.width / 2) < r.width / 2 + 40 && Math.abs(q.y - r.y - r.height / 2) < r.height / 2 + 30) ? 1 : 0; // never on top of a button prompt
   tag.style.transform = `translate(${q.x}px,${q.y}px) translate(-50%,-100%)`; tag.firstChild.textContent = NAME[1 - game.active]; tag.lastChild.style.transform = `rotate(${q.a}rad)`;
   const talk = game.bot?.speech || '', bub = $('bubble'); if (talk) bub.textContent = talk; bub.classList.toggle('on', !!talk); bub.classList.toggle('off', q.off);
-  if (talk) { const w = bub.offsetWidth / 2 + 14, h = bub.offsetHeight + 14; bub.style.transform = `translate(${clamp(q.x, w, innerWidth - w)}px,${clamp(q.y - (q.off || dist > 5 ? 30 : 6), h + 60, innerHeight - 150)}px) translate(-50%,-100%)`; }
+  if (talk) { const w = bub.offsetWidth / 2 + 14, h = bub.offsetHeight + 14; bub.style.transform = `translate(${clamp(q.x, w, innerWidth - w)}px,${clamp(q.y - (q.off || dist > 5 ? 30 : 6), h + Math.max(60, $('goal').offsetTop + $('goal').offsetHeight - 4), innerHeight - 150)}px) translate(-50%,-100%)`; }
 }
 function effects(list) {
   const sim = game.sim, me = game.player.pos;
@@ -219,6 +219,11 @@ function effects(list) {
     if (e.type === 'jump') sh.bump(2.6); if (e.type === 'dash') sh.bump(-1.5);
     if (e.type === 'die' && e.why === 'shortcut' && e.p === game.active) toast('No shortcuts!', 'That way skips the puzzle. Follow the green glow.');
     if (e.type === 'die' && e.why === 'floor' && e.p === game.active) toast('Back up you go!', `The way out of ${game.room.the} opens later.`);
+    if (e.type === 'die' && e.why === 'vacuum') toast('Caught!', e.p === game.active ? 'The vacuum got you. You both start the chase again.' : `The vacuum got ${NAME[e.p]}. You both start the chase again.`);
+    if (e.type === 'die' && e.why === 'high' && e.p === game.active) toast('Stay down here!', 'The chase is on the floor.');
+    if (e.type === 'crash') { view.shake = Math.max(view.shake, .9 * Math.max(0, 1 - d / 26)); for (let i = 0; i < 10; i++) view.grains.puff([pos[0], .4, pos[2]], [Math.sin(i * .63) * 5, 1.5, Math.cos(i * .63) * 5], 1.4, .7, '#e8dccb', .4); }
+    if (e.type === 'clonk') view.shake = Math.max(view.shake, .35 * Math.max(0, 1 - d / 14));
+    if (e.type === 'blind') view.grains.burst(pos, 0, 160, 5);
     if (e.type === 'die' && pos) { view.grains.burst(pos, e.p, 160, 6); for (let i = 0; i < 9; i++) view.grains.puff(pos, [Math.sin(i * .7) * 4, 2, Math.cos(i * .7) * 4], 1.3, .7, e.p ? '#6b5648' : '#ffffff', .4); if (e.p === game.active) view.shake = .8; }
     if (e.type === 'hurt') { if (e.p === game.active) view.shake = .7; for (let i = 0; i < 6; i++) view.grains.puff(pos, [Math.sin(i) * 2, 3, Math.cos(i) * 2], 1, .7, '#ffd9c2', .35); }
     if (e.type === 'respawn' && e.p === game.active) { yaw = game.level.checkpoints[game.player.checkpoint].yaw || 0; turnV = 0; pitch = -.22; }
@@ -239,7 +244,7 @@ function ending() {
 }
 
 // ---- the title screen is the real kitchen, with both shakers idling on their tray --------
-function startAttract() { attract?.end?.(); const r = ROOMS[0]; view.setRoom(r.id, built[r.id]); attract = new Game({ R: RAPIER, room: r, quiet: true, net: null, me: 0 }); attract.running = true; attract.sim.players[0].teleport([-15.35, 9.6, -16.0], .55); attract.sim.players[1].teleport([-14.2, 9.6, -16.3], .1); view.attach(attract.sim, r.view); applyFinish(); }
+function startAttract() { attract?.end?.(); const r = ROOMS[0]; view.setRoom(r.id, built[r.id], r.light); attract = new Game({ R: RAPIER, room: r, quiet: true, net: null, me: 0 }); attract.running = true; attract.sim.players[0].teleport([-15.35, 9.6, -16.0], .55); attract.sim.players[1].teleport([-14.2, 9.6, -16.3], .1); view.attach(attract.sim, r.view); applyFinish(); }
 function titleCam(t) { const a = Math.sin(t * .12) * .1; view.camAt.set(-15.9, 9.75, -16.6); view.camera.position.set(-15.9 + Math.sin(.42 + a) * 4.6, 10.25, -16.6 + Math.cos(.42 + a) * 4.6); view.camera.lookAt(view.camAt); if (view.dof) view.dof.cocMaterial.focusDistance = 4.4; }
 
 let last = performance.now(), waveT = 3;

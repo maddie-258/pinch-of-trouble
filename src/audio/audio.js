@@ -72,6 +72,12 @@ export class Sound {
       case 'artifact': [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => { this.tone(f, t + i * .085, .9, .12); this.tone(f * 2, t + i * .085, .4, .04); }); break;
       case 'win': [[0, 523], [0, 659], [.16, 784], [.32, 1047], [.32, 1319]].forEach(([d, f]) => this.tone(f, t + d, .8, .12, { type: 'triangle' })); break;
       case 'levelDone': [523, 659, 784, 1047, 784, 1047, 1319, 1568].forEach((f, i) => { this.tone(f, t + i * .13, .9, .14, { type: 'triangle' }); this.tone(f / 2, t + i * .13, .6, .08); }); break;
+      case 'lap': [0, 1].forEach((i) => this.tone(hz(67 + (e.n || 1) * 4 + i * 12), t + i * .05, .3, .12 * v, { type: 'triangle' })); break;
+      case 'skip': this.hiss(t, .28, .3 * v, 3200, { to: 500, q: 2 }); this.tone(900, t, .2, .08 * v, { type: 'sawtooth', to: 180 }); break;
+      case 'clonk': this.tone(150, t, .16, .3 * v, { type: 'triangle', to: 80 }); this.hiss(t, .08, .22 * v, 480, { type: 'lowpass' }); break;
+      case 'blind': this.hiss(t, .4, .35 * v, 3600, { to: 900 }); this.tone(620, t, .5, .1 * v, { type: 'square', to: 130 }); break;
+      case 'crash': this.tone(95, t, .4, .42 * v, { type: 'triangle', to: 42 }); this.hiss(t, .45, .5 * v, 900, { to: 160, q: .5 }); for (let i = 0; i < 6; i++) this.tone(700 + Math.random() * 1500, t + .04 + Math.random() * .3, .16, .06 * v, { type: 'triangle' }); break;
+      case 'vac': { const n = { 1: [392, 330], 2: [262, 392, 523], 4: [784, 740, 698, 659], 5: [523, 440, 349], 6: [523, 784] }[e.s]; n?.forEach((f, i) => this.tone(f, t + i * .11, .16, .12 * v, { type: e.s === 2 ? 'square' : 'triangle' })); break; }
       case 'click': this.tone(700, t, .05, .1, { type: 'triangle' }); break;
     }
   }
@@ -82,6 +88,8 @@ export class Sound {
     sim.players.forEach((p, i) => loop(i, i ? 2700 : 5200, .7).gain.setTargetAtTime(p.spraying && p.dead <= 0 ? .16 * near(p.pos) : 0, c.currentTime, .03));
     loop(2, 1100, .5).gain.setTargetAtTime(sim.S.b_tap ? .16 * near([-.5, 9, -17]) : 0, c.currentTime, .1);
     loop(3, 260, 1.2).gain.setTargetAtTime(sim.S.pad0 && sim.S.pad1 && !sim.S.hoodDone ? .3 : 0, c.currentTime, .15);
+    const S = sim.S; loop(4, 340, 1.1).gain.setTargetAtTime(S.vs === 2 || S.vs === 3 || S.vs === 5 ? (S.vs === 2 ? .34 : .22) * near([S.vx, .5, S.vz]) : 0, c.currentTime, .12); // the vacuum's motor
+    loop(5, 150, 1.4).gain.setTargetAtTime(S.sp > .05 ? .3 * Math.min(1, S.sp) * near([-1.4, 7, -16.6]) : 0, c.currentTime, .12); // the record's rumble
   }
   quiet() { if (this.ctx) for (const g of this.spray) g?.gain.setTargetAtTime(0, this.ctx.currentTime, .05); }
 }

@@ -4,7 +4,8 @@ import { Sim } from '../src/sim/sim.js';
 import { emptyInput } from '../src/sim/player.js';
 import kitchen from '../src/levels/house/kitchen.js';
 import dining from '../src/levels/house/dining.js';
-const LEVELS = { kitchen, dining };
+import living from '../src/levels/house/living.js';
+const LEVELS = { kitchen, dining, living };
 let ready;
 export async function makeSim(opts) {
   await (ready ??= RAPIER.init());

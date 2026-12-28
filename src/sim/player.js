@@ -25,7 +25,7 @@ export class Player {
     this.tumble = 0; this.dead = 0; this.invuln = 0;
     this.spraying = false; this.sprayT = 0; this.held = null; this.using = null; this.emote = 0; this.emoteT = 0;
     this.boosted = 0; this.checkpoint = 0; this.wet = 0; this.lastVy = 0;
-    this.spawn = spawn; this.net = null; this.carry = null; this.coast = 0;
+    this.spawn = spawn; this.net = null; this.carry = null; this.coast = 0; this.tell = null; this.eager = 0;
   }
   get pos() { return v3(this.body.translation()); }
   get vel() { return this.local ? v3(this.body.linvel()) : (this.net?.v || [0, 0, 0]); }
@@ -115,7 +115,7 @@ export class Player {
       }
       return;
     }
-    let p = this.pos, v = this.vel;
+    let p = this.pos, v = this.vel; this.eager = inp.jump && !this.prevJump ? .55 : Math.max(0, this.eager - dt); // pressed jump a moment ago
 
     // Ground: a soft ball sweep, so small steps are walked over smoothly.
     const hit = sim.world.castShape(xyz(p), { x: 0, y: 0, z: 0, w: 1 }, { x: 0, y: -1, z: 0 }, this.probe, 0, 1.0, true,
@@ -241,14 +241,14 @@ export class Player {
     this.grounded = !!(n.f & 1); this.spraying = !!(n.f & 2) && !(n.f & 4); this.dead = n.f & 4 ? 1 : 0;
     this.tumble = n.f & 8 ? 0.1 : 0; this.boosted = n.f & 16 ? 0.1 : 0;
     this.collider.setEnabled(this.dead <= 0);
-    this.held = n.held; this.using = n.using; this.in.mx = n.mv?.[0] || 0; this.in.mz = n.mv?.[1] || 0; this.checkpoint = n.cp; this.emote = n.em; this.emoteT = n.em ? 1 : 0;
+    this.held = n.held; this.using = n.using; this.in.mx = n.mv?.[0] || 0; this.in.mz = n.mv?.[1] || 0; this.checkpoint = n.cp; this.emote = n.em; this.emoteT = n.em ? 1 : 0; this.tell = n.tl || null;
   }
 
   pack() {
     const r = (a) => a.map((x) => Math.round(x * 1000) / 1000);
     return { p: r(this.pos), v: r(this.vel), q: r(this.rot), yaw: Math.round(this.yaw * 1000) / 1000, aim: r(this.aim),
       f: (this.grounded ? 1 : 0) | (this.spraying ? 2 : 0) | (this.dead > 0 ? 4 : 0) | (this.tumble > 0 ? 8 : 0) | (this.boosted > 0 ? 16 : 0),
-      held: this.held, using: this.using, mv: this.using ? r([this.in.mx, this.in.mz]) : undefined, cp: this.checkpoint, em: this.emoteT > 0 ? this.emote : 0 };
+      held: this.held, using: this.using, mv: this.using ? r([this.in.mx, this.in.mz]) : undefined, cp: this.checkpoint, em: this.emoteT > 0 ? this.emote : 0, tl: this.tell || undefined }; // tl: something only this shaker's own computer can judge
   }
 }
 const mul4 = (a, s) => a.map((x) => x * s);

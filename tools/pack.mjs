@@ -31,5 +31,6 @@ console.log(i, 'textures', (statSync(`${out}/scene.glb`).size / 1e6).toFixed(2),
 // The outdoor view and the reflection probe, plus a size list for the loading bar
 import { copyFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 copyFileSync(`${S}_probe.hdr`, `${out}/probe.hdr`);
-if (existsSync('.cache/build/garden.png')) await sharp('.cache/build/garden.png').webp({ quality: 80 }).toFile(`${out}/garden.webp`);
+const view = existsSync(`.cache/build/${n}_sky.png`) ? `.cache/build/${n}_sky.png` : '.cache/build/garden.png'; // the view outside
+if (existsSync(view)) await sharp(view).webp({ quality: 80 }).toFile(`${out}/garden.webp`);
 writeFileSync(`src/levels/house/${n}.manifest.json`, JSON.stringify(Object.fromEntries(readdirSync(out).map((f) => [f, statSync(`${out}/${f}`).size]))));

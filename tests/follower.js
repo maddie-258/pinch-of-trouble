@@ -4,9 +4,11 @@ import kitchenBrain from '../src/levels/house/kitchen.bot.js';
 import { Guide as KitchenGuide } from '../src/levels/house/kitchen.guide.js';
 import diningBrain from '../src/levels/house/dining.bot.js';
 import { Guide as DiningGuide } from '../src/levels/house/dining.guide.js';
+import livingBrain from '../src/levels/house/living.bot.js';
+import { Guide as LivingGuide } from '../src/levels/house/living.guide.js';
 import { emptyInput } from '../src/sim/player.js';
 import { makeSim } from './helpers.js';
-export const BRAINS = { kitchen: kitchenBrain, dining: diningBrain }, GUIDES = { kitchen: KitchenGuide, dining: DiningGuide };
+export const BRAINS = { kitchen: kitchenBrain, dining: diningBrain, living: livingBrain }, GUIDES = { kitchen: KitchenGuide, dining: DiningGuide, living: LivingGuide };
 export const rng = (s) => () => (s = Math.imul(s ^ s >>> 15, 2246822519) + 0x9e3779b9 | 0, (s >>> 0) / 4294967296);
 export class Follower {
   /** @param how { slow: reaction time in s, idle: chance per second of standing still, wander: chance per second of walking off, deaf: chance per second of doing the wrong thing } */
@@ -19,8 +21,11 @@ export class Follower {
     this.legs.tries = 0; this.legs.patience = 0; this.legs.stuck = 0; return this.legs.think(dt); // a person never gives up and restarts by themselves
   }
   act(b) {
-    const now = this.guide.now, g = this.see && now && now.tip === this.see.tip ? now : this.see, o = b.out, f = b.me.feet; if (!g || this.pause > 0) return; if (this.stray > 0) { b.steer(f[0] + Math.sin(this.dir) * 3, f[2] + Math.cos(this.dir) * 3, { bold: this.wild }); o.spray = this.wild; o.jump = this.r() < .1; return; }
-    const key = (k) => g.keys.includes(k); if (key('Shift') && g !== now) { o.spray = true; if (g.look) o.aim = g.look.map((v, i) => v - b.me.nozzle[i]); return; } // still doing the last thing until the new tip sinks in
+    const now = this.guide.now, g = this.see && now && now.tip === this.see.tip ? now : this.see, o = b.out, f = b.me.feet; if (!g || this.pause > 0) return; if (g.ride && now?.ride && now !== g && !g.keys.includes('Space')) g.at = now.keys[0] === 'Space' ? f : now.at; // the mark rides along
+    if (this.stray > 0) { b.steer(f[0] + Math.sin(this.dir) * 3, f[2] + Math.cos(this.dir) * 3, { bold: this.wild }); o.spray = this.wild; o.jump = this.r() < .1; return; }
+    const key = (k) => g.keys.includes(k); if (g.land) { b.steer(g.at[0], g.at[2], { bold: true, hop: false }); const v = b.me.vel[1]; o.jump = v < -3 && f[1] < 1.5 - v * (.16 + (this.how.late || 0) * this.r()); return; } if (g.glide2) { if (f[1] > 3.5) b.steer(g.at[0], g.at[2], { bold: true, hop: false }); return; } // press as you land; steer in the air
+    if (g.flee) { b.steer(g.at[0], g.at[2], { bold: true, hop: true, stop: .1 }); o.dash = key('Q') && this.r() < .05; return; } if (g.move) { if (g.look) o.aim = g.look.map((v, i) => v - b.me.nozzle[i]); o.spray = key('Shift'); b.steer(g.at[0], g.at[2], { bold: true, hop: true }); return; }
+    if (key('Shift') && g !== now) { o.spray = true; if (g.look) o.aim = g.look.map((v, i) => v - b.me.nozzle[i]); return; } // still doing the last thing until the new tip sinks in
     if (g.look) { o.aim = g.look.map((v, i) => v - b.me.nozzle[i]); o.look = Math.atan2(g.look[0] - f[0], g.look[2] - f[2]); }
     if (key('Space') && b.me.grounded) { if (this.jumped === g && this.sim.time - this.jt < .6) return; this.jumped = g; this.jt = this.sim.time; return b.hopTo(g.at, { dash: g.dash ? 3 : 0 }); }
     if (g.carry) { o.grab = true; b.steer(g.at[0], g.at[2], { bold: true, stop: .15 }); return; } if (g.let) return; if (g.grab) { o.grab = true; b.steer(g.at[0], g.at[2], { bold: true }); return; }

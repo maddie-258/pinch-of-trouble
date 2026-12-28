@@ -32,16 +32,18 @@ export class Game {
     this.sim.players.forEach((p, i) => { p.checkpoint = Math.min(r.cp[i], this.level.checkpoints.length - 1); const c = this.level.checkpoints[p.checkpoint]; if (p.local) p.teleport([c.spawn[0] + (i ? 0.45 : -0.45), c.spawn[1] + T.ride, c.spawn[2]], c.yaw || 0); });
     this.level.onRestore?.(this.sim);
   }
+  /** A mistake in the tips or in the robot must never freeze the game. */
+  safely(f) { try { f(); } catch (e) { if (!this.oops) console.error(e); this.oops = (this.oops || 0) + 1; } }
   save() { if (this.host && !this.sim.S.done) putSave(this.state()); }
 
   /** @param input what this computer's keyboard and mouse say */
   update(dt, input) {
     if (!this.running) return 0;
     this.acc = Math.min(this.acc + dt, 0.12); let steps = 0;
-    this.time += dt; this.guide?.update(dt);
+    this.time += dt; this.safely(() => this.guide?.update(dt));
     while (this.acc >= T.dt) {
       this.acc -= T.dt; steps++;
-      this.player.in = input; if (this.bot) this.friend.in = this.bot.think(T.dt); if (this.net) this.interpolate();
+      this.player.in = input; if (this.bot) this.safely(() => { this.friend.in = this.bot.think(T.dt); }); if (this.net) this.interpolate();
       this.prev = this.sim.players.map((p) => ({ p: p.pos, q: p.rot }));
       this.prevProps = this.sim.props.map((p) => ({ p: p.pos, q: p.rot })); this.prevMovers = Object.fromEntries(Object.entries(this.sim.movers).map(([n, m]) => [n, { p: m.pos, q: m.rot }]));
       this.sim.step();

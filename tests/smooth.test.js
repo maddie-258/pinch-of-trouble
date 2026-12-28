@@ -6,6 +6,9 @@ import { readFileSync } from 'node:fs';
 import { Game } from '../src/game.js';
 import kitchen from '../src/levels/house/kitchen.js';
 import dining from '../src/levels/house/dining.js';
+import living from '../src/levels/house/living.js';
+import { STATES } from './living.steps.js';
+import { discAt } from '../src/levels/house/living.bot.js';
 import { emptyInput } from '../src/sim/player.js';
 import { T } from '../src/sim/tuning.js';
 const geo = JSON.parse(readFileSync(new URL('../src/levels/house/kitchen.geo.json', import.meta.url)));
@@ -29,5 +32,17 @@ test('riding the lamp, the tray and the lantern is steady too', async () => {
     const rel = [], q = (o, was) => { const k = g.acc / T.dt; return o.pos.map((x, i) => was.p[i] + (x - was.p[i]) * k); }, turn = (v, a) => [v[0] * Math.cos(a) - v[2] * Math.sin(a), v[1], v[0] * Math.sin(a) + v[2] * Math.cos(a)]; let far = 0; const from = S.tray;
     for (let i = 0; i < fps * 3; i++) { if (ride === 'tray') b.in = { ...emptyInput(), spray: true, aim: [1, 0, -.3] }; if (g.guide) g.guide = null; g.bot && (g.bot.think = () => b.in); g.update(1 / fps, emptyInput()); if (i > fps) { const x = q(a, g.prev[0]), y = q(m, g.prevMovers[ride]), d = x.map((v, k) => v - y[k]); rel.push(d); far = Math.max(far, ride === 'tray' ? Math.abs(S.tray - from) : Math.hypot(...m.pos.map((v, k) => v - m.home[k]))); } }
     let worst = 0; for (let i = 2; i < rel.length; i++) worst = Math.max(worst, Math.hypot(...rel[i].map((v, k) => v - 2 * rel[i - 1][k] + rel[i - 2][k]))); assert.ok(far > .3, `${ride} moved (${far.toFixed(2)})`); assert.ok(worst < .006, `${ride} at ${fps}: shakes by ${worst.toFixed(4)}`);
+  }
+});
+
+test('riding the trolley, the record and the mobile is steady too', async () => {
+  await RAPIER.init(); const geo = JSON.parse(readFileSync(new URL('../src/levels/house/living.geo.json', import.meta.url)));
+  for (const fps of [60, 120, 144]) for (const ride of ['trolley', 'platter', 'mobile']) {
+    const g = new Game({ R: RAPIER, room: { id: 'living', level: living, geo }, quiet: true, net: null, me: 0 }), S = g.sim.S, m = g.sim.movers[ride], [a, b] = g.sim.players; g.running = true; const cp = { trolley: 1, platter: 4, mobile: 6 }[ride];
+    Object.assign(S, STATES[cp]); living.fresh(g.sim); g.sim.step(); const put = (p, x, y, z) => { p.teleport([x, y + .57, z]); p.checkpoint = cp; p.pass = { sprung: true, rode: true, flew: true, bad: -99 }; };
+    if (ride === 'trolley') { put(a, 2, 5.5, 3.6); put(b, -9.3, 5.9, 7.3); } else if (ride === 'platter') { put(a, ...discAt(.7)); put(b, 9.6, 6.2, -16.4); } else { put(a, 15.2, 13.65, -9.5); put(b, 25.4, 13.5, -3.4); }
+    const rel = [], q = (o, was) => { const k = g.acc / T.dt; return o.pos.map((x, i) => was.p[i] + (x - was.p[i]) * k); }; let far = 0; const from = [S.tx, S.rec, S.ma]; if (g.guide) g.guide = null; g.bot && (g.bot.think = () => ({ ...emptyInput() }));
+    for (let i = 0; i < fps * 3; i++) { if (ride === 'platter') { S.trk = 1; S.sp = .3; S.r1 = 0; S.lidK = 1; } g.update(1 / fps, emptyInput()); if (i > fps) { const x = q(a, g.prev[0]), y = q(m, g.prevMovers[ride]); rel.push(ride === 'trolley' ? x.map((v, k) => v - y[k]) : x); far = Math.max(far, Math.abs(S.tx - from[0]), Math.abs(S.rec - from[1]), Math.abs(S.ma - from[2])); } }
+    let worst = 0; for (let i = 2; i < rel.length; i++) worst = Math.max(worst, Math.hypot(...rel[i].map((v, k) => v - 2 * rel[i - 1][k] + rel[i - 2][k]))); if (process.env.TRACE) console.log(ride, fps, 'moved', far.toFixed(2), 'shake', worst.toFixed(4), 'alive', a.alive, a.feet.map((v) => v.toFixed(1)).join()); assert.ok(far > .3, `${ride} moved (${far.toFixed(2)})`); assert.ok(worst < .006, `${ride} at ${fps}: shakes by ${worst.toFixed(4)}`);
   }
 });

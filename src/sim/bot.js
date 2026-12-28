@@ -124,7 +124,11 @@ export class Bot {
     const m = this.nodes[r.at]; this.steer(m[0], m[2]); return false;
   }
   /** Standing on something that is not on the map, like the rolling pin: hop down to the closest place that is. */
-  comeDown() { const f = this.me.feet; let best = null, bd = 9; for (const id in this.nodes) { const n = this.nodes[id], d = flat(n, f), drop = f[1] - n[1]; if (drop > -.3 && drop < 5.4 && d + drop < bd) { bd = d; best = n; } } if (best) this.steer(best[0], best[2], { bold: true }); }
+  comeDown() {
+    const f = this.me.feet, T = this.time; let best = null, bd = 9; if (!this.cd || T - this.cd.last > 1) this.cd = { from: f, t: T, skip: new Set(), id: null }; const c = this.cd; c.last = T;
+    if (flat(c.from, f) > .8) { c.from = f; c.t = T; } else if (T - c.t > 1.5 && c.id) { if (c.skip.size > 5) c.skip.clear(); c.skip.add(c.id); c.t = T; } // something is in the way: try the next closest
+    for (const id in this.nodes) { const n = this.nodes[id], d = flat(n, f), drop = f[1] - n[1]; if (drop > -.3 && drop < 5.4 && d + drop < bd && !c.skip.has(id)) { bd = d; best = n; c.id = id; } } if (best) this.steer(best[0], best[2], { bold: true });
+  }
   /** Keep the human company without crowding them. */
   near(dist = 1.7) {
     const t = this.lastHuman; if (!t) return false; const f = this.me.feet, d = flat(t, f), same = Math.abs(t[1] - f[1]) < .8;

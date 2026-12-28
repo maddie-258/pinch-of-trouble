@@ -4,8 +4,8 @@ import sys, os, time; sys.path.insert(0, os.path.dirname(os.path.abspath(__file_
 from bl import *
 import numpy as np
 from lighting import setup
-MOVING = {'chair', 'knife', 'card0', 'card1', 'card2', 'card3', 'tray', 'lamp', 'draw', 'lantern', 'exit_door', 'ring0', 'ring1', 'ring2', 'ring3', 'ring4'}
-PROBE = {'kitchen': (2, 13.5, -7), 'dining': (0, 13, 8)}
+MOVING = {'chair', 'knife', 'card0', 'card1', 'card2', 'card3', 'tray', 'lamp', 'draw', 'lantern', 'exit_door', 'ring0', 'ring1', 'ring2', 'ring3', 'ring4'} | {'cush0', 'cush1', 'trolley', 'mir0', 'mir1', 'lid', 'platter', 'arm', 'slider', 'grill', 'mobile', 'vacuum', 'offbtn'} | {f'{k}{i}' for k in ('step', 'book') for i in range(8)}
+PROBE = {'kitchen': (2, 13.5, -7), 'dining': (0, 13, 8), 'living': (3, 13, 2)}
 name = sys.argv[1]; only = sys.argv[2]; size = int(sys.argv[3]); spp = int(sys.argv[4])
 B = os.path.join(HERE, '..', '.cache', 'build'); bpy.ops.wm.open_mainfile(filepath=f'{B}/{name}.blend')
 s = bpy.context.scene; s.cycles.use_denoising = False
