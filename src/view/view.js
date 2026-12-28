@@ -68,7 +68,7 @@ export class View {
     this.grains?.mesh.forEach((m) => this.scene.remove(m)); this.grains?.puffs.forEach((p) => this.scene.remove(p.s)); this.levelGroup && this.scene.remove(this.levelGroup);
     this.sim = sim; this.grains = new Grains(this.scene, this.env, sim);
     const real = this.scene; this.levelGroup = new THREE.Group(); real.add(this.levelGroup);
-    this.levelUpdate = levelView({ scene: this.levelGroup, env: this.env, nodes: this.nodes, grains: this.grains }, sim);
+    this.levelUpdate = levelView({ scene: this.levelGroup, env: this.env, nodes: this.nodes, grains: this.grains, camera: this.camera, at: (i) => this.drawn?.[i] }, sim); this.ghost = new Set((sim.level.seeThrough || []).flatMap((n) => sim.movers[n].cols.map((c) => c.handle))); // parts you can see through never push the camera
     this.arts = sim.artifacts.map((a) => {
       const n = this.nodes['art_' + a.id], g = new THREE.Group(); if (n) { n.position.set(0, 0, 0); g.add(n); n.visible = true; n.updateWorldMatrix(true, true); n.position.sub(new THREE.Box3().setFromObject(n).getCenter(new THREE.Vector3())); }
       const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex(), color: '#ffd9a0', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .55 })); halo.scale.setScalar(3); g.add(halo);
@@ -121,9 +121,9 @@ export class View {
   lens(fov) { if (Math.abs(this.camera.fov - fov) > .01) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); } }
   behind(dt, target, yaw, pitch) {
     const cp = Math.cos(pitch), dir = [Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp], at = [target[0], target[1] + .62, target[2]];
-    const R = this.sim.R, f = R.QueryFilterFlags.EXCLUDE_DYNAMIC | R.QueryFilterFlags.EXCLUDE_SENSORS, own = new Set(this.sim.players.map((p) => p.collider.handle));
+    const R = this.sim.R, f = R.QueryFilterFlags.EXCLUDE_DYNAMIC | R.QueryFilterFlags.EXCLUDE_SENSORS, own = new Set([...this.sim.players.map((p) => p.collider.handle), ...this.ghost]);
     const reach = (o, d, max) => this.sim.world.castShape({ x: o[0], y: o[1], z: o[2] }, { x: 0, y: 0, z: 0, w: 1 }, { x: d[0], y: d[1], z: d[2] }, this.ball ??= new R.Ball(.2), 0, max, true, f, undefined, undefined, undefined, (c) => !own.has(c.handle))?.time_of_impact ?? max;
-    const back = dir.map((x) => -x); let want = reach(at, back, 5.3), lift = 0;
+    const back = dir.map((x) => -x); const far = this.sim.level.closer?.(this.sim.players[this.own ?? 0]) ?? 5.3; let want = reach(at, back, far), lift = 0;
     // Squeezed against a wall: swing up over the shaker, along a line with nothing in the way
     if (want < 2.8) { let best = want; for (const h of [2, 4, 7, 12]) { const v = [back[0] * 4.5, back[1] * 4.5 + h, back[2] * 4.5], n = Math.hypot(...v), w = reach(at, v.map((x) => x / n), 4.8); if (w > best + .5) { best = w; want = 4.5 * w / n; lift = h * w / n; } if (best > 3.4) break; } }
     want = Math.max(.3, want); this.lift = lerp(this.lift ?? 0, lift, ease(dt, 7)); this.dist = want < this.dist ? lerp(this.dist, want, ease(dt, 22)) : lerp(this.dist, want, ease(dt, 3.5));

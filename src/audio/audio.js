@@ -78,6 +78,11 @@ export class Sound {
       case 'blind': this.hiss(t, .4, .35 * v, 3600, { to: 900 }); this.tone(620, t, .5, .1 * v, { type: 'square', to: 130 }); break;
       case 'crash': this.tone(95, t, .4, .42 * v, { type: 'triangle', to: 42 }); this.hiss(t, .45, .5 * v, 900, { to: 160, q: .5 }); for (let i = 0; i < 6; i++) this.tone(700 + Math.random() * 1500, t + .04 + Math.random() * .3, .16, .06 * v, { type: 'triangle' }); break;
       case 'vac': { const n = { 1: [392, 330], 2: [262, 392, 523], 4: [784, 740, 698, 659], 5: [523, 440, 349], 6: [523, 784] }[e.s]; n?.forEach((f, i) => this.tone(f, t + i * .11, .16, .12 * v, { type: e.s === 2 ? 'square' : 'triangle' })); break; }
+      case 'bubble': this.tone(280, t, .5, .13 * v, { to: 760, attack: .06 }); this.tone(560, t + .1, .4, .05 * v, { to: 1500, attack: .05 }); break;
+      case 'pop': this.tone(900, t, .07, .2 * v, { to: 240 }); this.hiss(t, .06, .22 * v, 3600); break;
+      case 'bump': { const a = Math.min(1, (e.v || 1) / 3) * v; this.tone(190, t, .16, .22 * a, { type: 'triangle', to: 90 }); this.hiss(t, .4, .2 * a, 900, { to: 350, q: .5 }); break; }
+      case 'chute': this.hiss(t, .3, .18 * v, 600, { to: 1500, q: .5, attack: .05 }); this.tone(330, t, .3, .06 * v, { to: 520, attack: .05 }); break;
+      case 'drum': { const n = { 1: [330, 392, 440], 2: [196, 247], 3: [523, 659, 784], 4: [784, 988, 1175, 1568] }[e.s]; n?.forEach((f, i) => this.tone(f, t + i * .12, .24, .12 * v, { type: 'triangle' })); if (e.s === 2) this.tone(70, t, .9, .3 * v, { type: 'triangle', to: 120, attack: .2 }); if (e.s === 4) this.hiss(t + 1.4, 2.6, .28 * v, 1500, { to: 500, q: .4, attack: .5 }); break; }
       case 'click': this.tone(700, t, .05, .1, { type: 'triangle' }); break;
     }
   }
@@ -90,6 +95,11 @@ export class Sound {
     loop(3, 260, 1.2).gain.setTargetAtTime(sim.S.pad0 && sim.S.pad1 && !sim.S.hoodDone ? .3 : 0, c.currentTime, .15);
     const S = sim.S; loop(4, 340, 1.1).gain.setTargetAtTime(S.vs === 2 || S.vs === 3 || S.vs === 5 ? (S.vs === 2 ? .34 : .22) * near([S.vx, .5, S.vz]) : 0, c.currentTime, .12); // the vacuum's motor
     loop(5, 150, 1.4).gain.setTargetAtTime(S.sp > .05 ? .3 * Math.min(1, S.sp) * near([-1.4, 7, -16.6]) : 0, c.currentTime, .12); // the record's rumble
+    const wash = sim.level.id === 'laundry', x = me[0]; loop(6, 1900, .25).gain.setTargetAtTime(wash ? .022 + .03 * Math.max(0, Math.abs(x) / 36 - .35) : 0, c.currentTime, .4); // soft rain on the windows: an effect, not music
+    loop(7, 1500, .5).gain.setTargetAtTime(wash && S.steam > .05 && S.fr < 2 ? .13 * near([-10.9, 8, -16.4]) : 0, c.currentTime, .1); // the hot tap
+    const air = wash ? Math.max(S.a0, S.a1, S.a2) : 0; loop(8, 420, .6).gain.setTargetAtTime(air > .05 ? .2 * Math.min(1.3, air) * near([33.6, 7, -2]) : 0, c.currentTime, .12); // the dryer blows
+    loop(9, 170, .9).gain.setTargetAtTime(wash && Math.abs(S.dw) > .05 ? .36 * Math.min(1, Math.abs(S.dw)) * near([14.2, 6, -13]) : 0, c.currentTime, .12); // the drum turns
+    loop(10, 700, 1.6).gain.setTargetAtTime(wash && Math.abs(S.lv) > .2 ? .05 : 0, c.currentTime, .08); // the washing lines creak along
   }
   quiet() { if (this.ctx) for (const g of this.spray) g?.gain.setTargetAtTime(0, this.ctx.currentTime, .05); }
 }

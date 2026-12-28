@@ -220,7 +220,7 @@ function effects(list) {
     if (e.type === 'die' && e.why === 'shortcut' && e.p === game.active) toast('No shortcuts!', 'That way skips the puzzle. Follow the green glow.');
     if (e.type === 'die' && e.why === 'floor' && e.p === game.active) toast('Back up you go!', `The way out of ${game.room.the} opens later.`);
     if (e.type === 'die' && e.why === 'vacuum') toast('Caught!', e.p === game.active ? 'The vacuum got you. You both start the chase again.' : `The vacuum got ${NAME[e.p]}. You both start the chase again.`);
-    if (e.type === 'die' && e.why === 'high' && e.p === game.active) toast('Stay down here!', 'The chase is on the floor.');
+    if (e.type === 'die' && e.why === 'high' && e.p === game.active) toast('Stay down here!', game.room.id === 'laundry' ? 'The way out is on the floor now.' : 'The chase is on the floor.');
     if (e.type === 'crash') { view.shake = Math.max(view.shake, .9 * Math.max(0, 1 - d / 26)); for (let i = 0; i < 10; i++) view.grains.puff([pos[0], .4, pos[2]], [Math.sin(i * .63) * 5, 1.5, Math.cos(i * .63) * 5], 1.4, .7, '#e8dccb', .4); }
     if (e.type === 'clonk') view.shake = Math.max(view.shake, .35 * Math.max(0, 1 - d / 14));
     if (e.type === 'blind') view.grains.burst(pos, 0, 160, 5);

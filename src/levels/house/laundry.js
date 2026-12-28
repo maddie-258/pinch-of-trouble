@@ -88,6 +88,7 @@ export default {
     { id: 'radio', name: 'Little old radio', note: 'It only gets one station, and that one is all rain.', pos: [34.75, 18.0, -1.9] },
   ],
   props: {},
+  seeThrough: ['drum', 'tray0', 'tray1', 'tray2', 'tray3', 'tray4', 'tray5'], // its wall is drawn from the inside only
 
   setup(sim) {
     Object.assign(sim.S, { ox: HOME[0], oz: HOME[1], oy: 0, or: 0, moor: 0, know: 0, both: 0, steam: 0, fr: 0, fs: 0, pd: 0, bub: 0, bk: 0, bw: 0, bx: 0, by: 0, bz: 0, pop: 0, towel: 0, towelK: 0, flap: 0, flapK: 0, line: 4, lv: 0,
@@ -105,6 +106,8 @@ export default {
   },
   /** Lifting a friend only helps where it is meant to: at the duck's corner, and inside the drum. */
   still(sim, p) { const f = p.feet; return !(inDrum(f) || f[0] < -31.4 && f[2] < -5.3 && f[2] > -9.7 && f[1] > RIM - .3) || !!aboard(sim.S, f, 3); },
+  /** The camera comes closer inside the drum. */
+  closer(p) { return inDrum(p.feet) ? 4 : 5.3; },
   /** Wet washing makes a soft landing. */
   padded(p) { return inDrum(p.feet); },
   /** Inside the turning drum, a jump goes along with it. */
@@ -130,8 +133,9 @@ export default {
     if (S.b_cord && !S.towel) { S.towel = 1; sim.emit('win', { pos: BUTTONS.cord.pos }); } S.towelK = approach(S.towelK, S.towel, dt / 1.3);
     if (!S.flap && Q.every((f, i) => stands(i) && onLedge(f))) { S.flap = 1; sim.emit('win', { pos: [-.5, SILL + 1, 6.5] }); } S.flapK = approach(S.flapK, S.flap, dt / 1.2);
     // 5. Washing lines: they only move while somebody turns a handle
-    const ci = P.findIndex((p) => p.alive && (p.using === 'crank0' || p.using === 'crank1')), cr = ci >= 0, rider = P[1 - Math.max(0, ci)]; h.land = trayUnder(S, rider.feet, .4) >= 0 ? (h.land || 0) + dt : 0; if (h.latch && !hopsNow(S, rider, h.land)) h.latch = false; const go = cr && !h.latch, was = S.line; S.lv = approach(S.lv, go ? 2.4 : 0, dt * (go ? 3 : 6)); S.line += S.lv * dt;
-    const stop = Math.ceil((was - STOPAT) / STEP + 1e-6) * STEP + STOPAT; if (S.line >= stop && hopsNow(S, rider, 1, stop)) { S.line = stop; S.lv = 0; h.latch = true; sim.emit('click', { pos: [20, TRAY, 8] }); }
+    const ci = P.findIndex((p) => p.alive && (p.using === 'crank0' || p.using === 'crank1')), cr = ci >= 0, rider = P[1 - Math.max(0, ci)]; h.land = trayUnder(S, rider.feet, .4) >= 0 ? (h.land || 0) + dt : 0; if (h.latch && !hopsNow(S, rider, h.land)) h.latch = false; const go = cr && !h.latch, was = S.line; S.lv = approach(S.lv, go ? 2.4 : 0, dt * (go ? 3 : 6));
+    const stop = Math.ceil((was - STOPAT) / STEP + 1e-6) * STEP + STOPAT, halt = hopsNow(S, rider, 1, stop); if (halt) S.lv = Math.min(S.lv, Math.max(.12, Math.sqrt(9 * Math.max(0, stop - was)))); /* it eases into its place */ S.line += S.lv * dt;
+    if (S.line >= stop && halt) { S.line = stop; S.lv = 0; h.latch = true; sim.emit('click', { pos: [20, TRAY, 8] }); }
     // 6. Warm air: each pad blows one vent. Keep the middle one going and it gets stronger and stronger
     for (let i = 0; i < 3; i++) { const on = S['b_air0' + i] || S['b_air1' + i]; S['a' + i] = approach(S['a' + i], on ? (i === 1 ? 2 : 1) : 0, dt * (!on ? 2.2 : S['a' + i] < 1 ? 1.8 : .3)); }
     if (!S.lid && Q.every((f, i) => up(i) && onWasher(f))) { S.lid = 1; sim.emit('win', { pos: LID }); }
@@ -143,7 +147,7 @@ export default {
   // 2. The boat: every spray pushes it the other way, at the place where the sprayer stands. It only casts off with both of you
   sail(sim, dt, Q) {
     const S = sim.S, P = sim.players, h = sim.h, on = [0, 1].filter((i) => P[i].alive && aboard(S, Q[i])), both = on.length === 2; h.empty = on.length ? 0 : h.empty + dt; h.alone = both ? 0 : h.alone + dt; if (both && !S.both) h.b = 0; S.both = both ? 1 : 0;
-    const still = on.length && on.every((i) => P[i].grounded && Math.hypot(P[i].in.mx, P[i].in.mz) < .2); h.still = still ? h.still + dt : 0;
+    const still = on.length && on.every((i) => (P[i].grounded || Math.hypot(...P[i].vel) < .3 /* wedged at its side */) && Math.hypot(P[i].in.mx, P[i].in.mz) < .2); h.still = still ? h.still + dt : 0;
     let goal = null; const waits = Q.some((f, i) => P[i].alive && onLanding(f)), at = (g) => Math.hypot(S.ox - g[0], S.oz - g[1]) < .12 && Math.abs(wrap(S.oy - g[2])) < .05;
     if (S.know) { if (!on.length && waits && h.empty > .7) goal = HOME; else if (h.goal === DOCKED && !at(DOCKED) || on.length && !at(DOCKED) && h.still > .6 && !(waits && h.still < 3)) goal = DOCKED; else if (h.goal === HOME && !at(HOME) && !on.length) goal = HOME; }
     else if (!both && h.alone > (on.length ? 2.5 : 1.2) && !at(HOME)) goal = HOME;

@@ -17,12 +17,19 @@ import { Guide as LivingGuide } from './house/living.guide.js';
 import { livingView } from './house/living.view.js';
 import livingGeo from './house/living.geo.json';
 import livingFiles from './house/living.manifest.json';
+import laundry from './house/laundry.js';
+import laundryBrain from './house/laundry.bot.js';
+import { Guide as LaundryGuide } from './house/laundry.guide.js';
+import { laundryView } from './house/laundry.view.js';
+import laundryGeo from './house/laundry.geo.json';
+import laundryFiles from './house/laundry.manifest.json';
 
 /** the: how a sentence names it. level: rules. brain: robot partner. files: what to download, with sizes. light: its own sun and sky, matching tools/lighting.py. next: teaser while the room after it does not exist yet. */
 export const ROOMS = [
   { id: 'kitchen', the: 'the kitchen', level: kitchen, brain: kitchenBrain, Guide: KitchenGuide, view: kitchenView, geo: kitchenGeo, files: kitchenFiles },
   { id: 'dining', the: 'the dining room', level: dining, brain: diningBrain, Guide: DiningGuide, view: diningView, geo: diningGeo, files: diningFiles },
-  { id: 'living', the: 'the living room', level: living, brain: livingBrain, Guide: LivingGuide, view: livingView, geo: livingGeo, files: livingFiles, light: { dir: [-.88, .25, .40], color: '#ffb070', power: 6.5, sky: 1.35 }, next: 'The laundry and the bathroom come next.' },
+  { id: 'living', the: 'the living room', level: living, brain: livingBrain, Guide: LivingGuide, view: livingView, geo: livingGeo, files: livingFiles, light: { dir: [-.88, .25, .40], color: '#ffb070', power: 6.5, sky: 1.35 } },
+  { id: 'laundry', the: 'the laundry', level: laundry, brain: laundryBrain, Guide: LaundryGuide, view: laundryView, geo: laundryGeo, files: laundryFiles, light: { dir: [-.72, .62, .30], color: '#cfe2ff', power: 1.1, sky: 1.6 }, next: 'The entry hall and the front door come next.' },
 ];
 export const roomOf = (id) => ROOMS.find((r) => r.id === id);
 export const after = (r) => ROOMS[ROOMS.indexOf(r) + 1];

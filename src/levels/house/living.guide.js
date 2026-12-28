@@ -61,7 +61,7 @@ export class Guide extends GuideBase {
   }
   trolley(p, o, h, G, you, first) {
     const S = this.sim.S, f = p.feet, q = o.feet, goal = S.auto ? 'Cross over to your partner' : 'Steer the trolley across to the television', at = [S.tx, TRY, S.tz]; if (!p.grounded) return null;
-    if (h === 'trolley' && !S.auto && !first) return G(goal, homeNow(S) ? { tip: 'One of you has to steer. Jump back to the sofa', keys: ['Space'], at: N.se } : { tip: 'Hold on', at, wait: true });
+    if (h === 'trolley' && !S.auto && !first) return G(goal, homeNow(S) ? { tip: 'One of you has to steer. Jump back to the sofa', keys: ['Space'], at: N.se } : { tip: 'Nobody is steering, so it drives back by itself', at, wait: true });
     if (atBench(S) && (!S.auto || Math.hypot(S.tx - BAY[0], S.tz - BAY[1]) < .4)) return G(goal, { tip: 'Jump onto the bench', keys: ['Space'], at: [S.tx, BEN, -14.7] });
     if (S.auto) return G(goal, { tip: 'Stand still. It drives by itself', at, wait: true, r: .9 }); const d = arrow(q); if (!d) return G(goal, { tip: `Stay here. ${you} steers with the remote`, at, wait: true, r: .9 });
     if (inShag(S.tz)) return G(goal, { tip: 'The rug holds the wheels! Face backwards and hold Shift', keys: ['Shift'], at, look: [f[0] - d[0] * 6, f[1] + .5, f[2] - d[1] * 6], r: 1.1 }); return G(goal, { tip: `Hold on tight! ${you} is steering`, at, wait: true, r: .9 });
@@ -106,7 +106,7 @@ export class Guide extends GuideBase {
       const gl = `Follow ${you} across`; if (on) return G(gl, Math.abs(L[0] + 6) < .7 ? { tip: 'Stand still. It takes you over', at: to(-6), wait: true } : { tip: 'Walk to the far end. It turns by itself', at: to(-6), r: .2 });
       const w = go('t1', 'Go to the edge above the mobile', { r: .5 }); return G(gl, !w.here ? w : S.ma < FROM + .05 && Math.abs(S.mt) < .08 ? { tip: 'Hop onto the leaf', keys: ['Space'], at: leafEnd(S, 1, 5.4) } : { ...w, tip: 'Wait for the mobile to swing back', wait: true });
     }
-    if (H && !L) m.far = false; else if (H && L) m.far = L[0] < H[0]; else if (L && L[0] < 0) m.far = true; m.far ??= first;
+    if (H || L) m.off = this.sim.time; if (H && !L) m.far = false; else if (H && L) m.far = L[0] < H[0]; else if (L) m.far = true; else if (this.sim.time - (m.off ?? -9) > 2.5) m.far = first; m.far ??= first; /* whoever is on it alone goes to the far end; nobody on it: the usual order. So both players are always told the same */
     if (L && on) {
       if (m.far && !H) { const d = Math.abs(L[0] + 3.6); return G(goal, d < .8 ? { tip: `Stop here, so ${you} can hop on behind you`, at: to(-3.6), wait: true } : { tip: L[0] < -4 ? 'Come back a little. The other end is too high' : 'Walk along the leaf, just past the middle', at: to(-3.6), r: .2 }); }
       if (!H) return G(goal, first ? { tip: 'Walk along the leaf, just past the middle', at: to(-3.6), r: .2 } : { tip: `Go back. ${you} goes first`, at: to(8) });

@@ -151,8 +151,9 @@ export default {
     const S = sim.S, P = sim.players, h = sim.h, on = [0, 1].filter((i) => up(i) && onTrolley(S, Q[i])), rider = on[0] ?? -1, k = [0, 1].map((i) => up(i) && P[i].grounded ? arrow(Q[i]) : null).find(Boolean), home = Math.hypot(S.tx - HOME[0], S.tz - HOME[1]) < .15, bay = Math.hypot(S.tx - BAY[0], S.tz - BAY[1]) < .15;
     if (S.b_call) S.auto = 1; h.empty = on.length ? 0 : h.empty + dt; h.still = on.length && on.every((i) => P[i].grounded && Math.hypot(P[i].in.mx, P[i].in.mz) < .2) ? h.still + dt : 0;
     let want = [0, 0], goal = null;
+    if (on.length < 2) h.two = 0;
     if (S.auto) { if (on.length) { if (h.still > .5 || h.go) goal = BAY; h.go = goal && !bay; } else { h.go = false; if (!S.run && Q.some((f, i) => up(i) && f[2] > -13 && f[1] < 10) && h.empty > .6) goal = HOME; } }
-    else if (!on.length && h.empty > 5 && !home && !k) goal = HOME; else if (k) want = [k[0] * 3.3, k[1] * 3.3];
+    else if ((!on.length && h.empty > 5 || on.length > 1 && (h.two = (h.two || 0) + dt) > 1.5 && S.tz > -11.7) && !home && !k) goal = HOME; /* also with both aboard: then nobody can steer */ else if (k) want = [k[0] * 3.3, k[1] * 3.3];
     if (goal) {
       if (h.goal !== goal || !h.map) { h.map ??= new Grid([SHELL[0], SHELL[1], SHELL[2], SHELL[3]], .4, (x, z) => this.room(sim, x, z)); h.goal = goal; h.flow = h.map.flow(...goal); }
       const n = Math.hypot(S.tx - goal[0], S.tz - goal[1]) < .9 ? goal : h.map.next(h.flow, S.tx, S.tz, 3); if (n) { const d = [n[0] - S.tx, n[1] - S.tz], l = Math.hypot(...d); if (l > .02) want = d.map((v) => v / l * Math.min(3.3, l * 6)); }

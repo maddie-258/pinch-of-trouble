@@ -1,1 +1,1 @@
-export const VERSION = 8; // raise when the network messages change, so old tabs cannot join new ones
+export const VERSION = 9; // raise when the network messages change, so old tabs cannot join new ones

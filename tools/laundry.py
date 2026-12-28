@@ -14,7 +14,7 @@ RIM, WATER, TOP, SILL, TAB, FAR, HIGH = 6.0, 5.0, 7.2, 10.5, 8.0, 8.8, 12.2
 
 # ---- materials ---------------------------------------------------------------
 wall = mat('wall', (.74, .76, .76), .88, tex='white_plaster_02', size=16, flat=True, normal=.12); warmw = mat('warmwall', (.62, .57, .50), .88, tex='white_plaster_02', size=16, flat=True, normal=.12)
-ceil = mat('ceil', (.84, .85, .85), .9); tile = mat('tile', tex='long_white_tiles', size=9, tint=(.62, .78, .76), rough=.2, rough_mul=1); floor = mat('floor', tex='floor_tiles_06', size=26, tint=(.80, .80, .78)); lfloor = mat('lfloor', tex='laminate_floor_02', size=30, tint=(.70, .62, .54))
+ceil = mat('ceil', (.84, .85, .85), .9); tile = mat('tile', tex='long_white_tiles', size=9, tint=(.62, .78, .76), rough=.2, rough_mul=1); floor = mat('floor', tex='white_plaster_02', size=20, tint=(.58, .59, .58), rough=.32, flat=True, normal=.15); grout = mat('grout', (.20, .21, .21), .8); lfloor = mat('lfloor', tex='laminate_floor_02', size=30, tint=(.70, .62, .54))
 oak = mat('oak', tex='oak_veneer_01', size=14, tint=(.9, .78, .64)); walnut = mat('walnut', tex='oak_veneer_01', size=14, tint=(.42, .27, .18)); stone = mat('marble', tex='white_marble', size=24, rough=.14, rough_mul=1, normal=0)
 white = mat('white', (.84, .84, .83), .3, coat=.3); enamel = mat('enamel', (.88, .88, .87), .1, coat=.8); black = mat('black', (.018, .018, .02), .38, .2); gloss = mat('gloss', (.012, .012, .014), .06, coat=1)
 steel = mat('steel', (.62, .62, .62), .27, 1); silver = mat('silver', (.88, .88, .87), .12, 1); brass = mat('brass', (.78, .56, .27), .22, 1); rubber = mat('rubber', (.05, .05, .055), .8); glass = mat('glass', (.94, .98, .97), .03, alpha=.14)
@@ -28,6 +28,8 @@ box('floor', -36, 0, -1, 0, -18, 24, floor, bevel=0); box('floorl', 0, 36, -1, 0
 box('wb', -37, -16, -1, 27, -19, -16.3, tile, bevel=0); box('wb2', -16, 0, -1, 27, -19, -18, wall, bevel=0); box('wbl', 0, 37, -1, 27, -19, -18, warmw, group='lroom', bevel=0)
 box('wl0', -37, -34.3, -1, 27, -16.3, -9.5, tile, bevel=0); box('wl1', -37, -36, -1, 4, -9.5, 18, wall, bevel=0); box('wl2', -37, -36, 22, 27, -9.5, 18, wall, bevel=0); box('wl3', -37, -36, 4, 22, -9.5, -6, wall, bevel=0); box('wl4', -37, -36, 4, 22, 14, 18, wall, bevel=0); collide(type='box', pos=(-36.5, 13, 4), half=(.6, 14, 14))
 box('wr1', 36, 37, -1, 5, -18, 18, warmw, group='lroom', bevel=0); box('wr2', 36, 37, 23, 27, -18, 18, warmw, group='lroom', bevel=0); box('wr3', 36, 37, 5, 23, -18, -8, warmw, group='lroom', bevel=0); box('wr4', 36, 37, 5, 23, 15, 18, warmw, group='lroom', bevel=0); collide(type='box', pos=(36.5, 13, 3), half=(.6, 14, 14))
+for i in range(1, 6): box('gr', -36 + i * 6 - .03, -36 + i * 6 + .03, 0, .012, -7, 18, grout, bevel=0, col=False) # big modern floor slabs
+for i in range(5): box('gr', -36, 0, 0, .012, -6 + i * 6 - .03, -6 + i * 6 + .03, grout, bevel=0, col=False)
 def window(x, y0, y1, z0, z1, g):
     n = 3; e = .3
     for i in range(n + 1): z = z0 + (z1 - z0) * i / n; box('mull', x - .35, x + .35, y0, y1, z - .16, z + .16, black, group=g, bevel=.02, col=False)
@@ -48,8 +50,8 @@ box('hall_c', 12.8, 19.6, 21, 21.4, 19, 23.8, ceil, group='lroom', bevel=0); box
 # wall between the two halves, with a glass door and, high up, the laundry hatch
 for y0, y1, z0, z1 in ((-1, 27, -18, 4.9), (-1, SILL, 4.9, 8.1), (14, 27, 4.9, 8.1), (-1, 27, 8.1, 11.5), (20.5, 27, 11.5, 16.5), (-1, 27, 16.5, 18)):
     box('mid', -.5, 0, y0, y1, z0, z1, wall, bevel=0, col=False); box('midl', 0, .5, y0, y1, z0, z1, warmw, group='lroom', bevel=0, col=False); solid(-.5, .5, y0, y1, z0, z1)
-for a, b in ((SILL - .2, SILL), (14, 14.2)): box('hf', -.62, .62, a, b, 4.7, 8.3, oak, bevel=.03, col=False)
-for z in (4.8, 8.2): box('hf', -.62, .62, SILL, 14, z - .1, z + .1, oak, bevel=.03, col=False)
+for a, b in ((SILL - .2, SILL + .015), (13.97, 14.2)): box('hf', -.62, .62, a, b, 4.7, 8.3, oak, bevel=.03, col=False)
+for z in (4.8, 8.2): box('hf', -.62, .62, SILL, 14, *((z - .1, z + .13) if z < 6 else (z - .13, z + .1)), oak, bevel=.03, col=False)
 box('mdg', -.04, .04, .4, 20.2, 11.8, 16.2, glass, group='glass', bevel=0, col=False); solid(-.3, .3, 0, 20.5, 11.5, 16.5)
 for q in ((0, 20.5, 11.5, 11.8), (0, 20.5, 16.2, 16.5), (0, .4, 11.5, 16.5), (20.1, 20.5, 11.5, 16.5)): box('mdf', -.2, .2, *q, black, bevel=.02, col=False)
 for x0, x1, g in ((-32, -4, 'room'), (4, 32, 'lroom')):
@@ -97,7 +99,7 @@ box('mirf', -12.2, -1.8, 9.2, 19.4, -17.98, -17.8, brass, bevel=.05, col=False);
 lathe('basin', [(0, 0), (.75, 0), (1.25, .5), (1.38, 1.0), (1.28, 1.02), (1.1, .55), (.65, .14), (0, .12)], (-10.9, TOP, -16.3), ceramic); solidc(-10.9, TOP, TOP + 1.0, -16.3, 1.35)
 tube('sp', [(-10.9, TOP, -17.6), (-10.9, 9.5, -17.55), (-10.9, 9.9, -17.0), (-10.9, 9.5, -16.4)], .14, brass); solidc(-10.9, TOP, 9.8, -17.55, .2)
 s0 = len(STATICS); cyl('hot', -8.7, TOP, TOP + .7, -16.9, .3, brass, group='m'); cyl('hoth', -8.7, TOP + .7, TOP + .95, -16.9, .16, brass, group='m', col=False); box('hota', -9.35, -8.05, TOP + .9, TOP + 1.08, -17.02, -16.78, brass, group='m', bevel=.06, col=False); box('hotb', -8.82, -8.58, TOP + .9, TOP + 1.08, -17.55, -16.25, brass, group='m', bevel=.06, col=False); lathe('hotc', [(0, 0), (.17, 0), (.15, .06), (0, .07)], (-8.7, TOP + 1.07, -16.9), terra, group='m'); solidc(-8.7, TOP, TOP + 1.1, -16.9, .35); mover('m', 'hot', (-8.7, TOP, -16.9), s0)
-for i, (m1, x) in enumerate(((mint, -12.0), (butter, -9.2), (rose, -6.4), (terryb, -3.6))): # four round soaps to stand on
+for i, (m1, x) in enumerate(((mint, -12.0), (butter, -9.2), (rose, -6.4), (sage, -3.6))): # four round soaps to stand on
     s0 = len(STATICS); lathe('so', [(0, 0), (.86, 0), (.95, .08), (.95, .2), (.84, .3), (0, .32)], (x, TOP, -12.75), m1, group='m'); solidc(x, TOP, TOP + .31, -12.75, .92, tag='soft', friction=.9); mover('m', f'soap{i}', (x, TOP, -12.75), s0)
 lathe('pot', [(0, 0), (.42, 0), (.5, .5), (.46, 1.0), (.4, 1.0), (.4, .9), (0, .86)], (-13.2, TOP, -17.3), ceramic, col=1)
 
@@ -116,7 +118,7 @@ brush(-2.75, 17.2, -6.4, 5.2, False, mint); box('rlb', -5.2, -.5, 17.1, 17.3, -6
 box('led', -5.0, -.5, SILL - .35, SILL, 4.5, 8.5, stone, bevel=.06, tag='soft', friction=.9); box('ledb', -4.4, -.5, SILL - 1.1, SILL - .35, 5.0, 8.0, oak, bevel=.05)
 ta = math.atan2(SILL - TOP, 5.2); TL = math.hypot(SILL - TOP, 5.2) + .1; tn = (0, math.cos(ta), -math.sin(ta)); tc = (-4.0, (SILL + TOP) / 2, 1.9)
 MOVERS['towel'] = dict(name='towel', pos=[tc[0], round(tc[1] - .1 * tn[1] + .02, 4), round(tc[2] - .1 * tn[2], 4)], quat=qx(-ta), tag='ramp', colliders=[dict(type='box', pos=[0, 0, 0], half=[.9, .1, round(TL / 2, 4)], friction=.95)])
-s0 = len(STATICS); box('fl', -.12, .12, SILL + .05, 13.95, 4.95, 8.05, walnut, group='m', bevel=.04); box('flh', -.3, -.1, SILL + .5, SILL + .65, 5.8, 7.2, brass, group='m', bevel=.04, col=False); mover('m', 'flap', (0, 13.95, 6.5), s0)
+s0 = len(STATICS); box('fl', -.12, .12, SILL + .05, 13.95, 4.95, 8.05, walnut, group='m', bevel=.04); box('flh', -.26, -.1, SILL + .5, SILL + .65, 5.8, 7.2, brass, group='m', bevel=.04, col=False); mover('m', 'flap', (0, 13.95, 6.5), s0)
 box('ssh', -1.7, -.5, 14.4, 14.7, -11.2, -8.4, oak, bevel=.04, tag='soft')
 
 # ---- chute and folding table --------------------------------------------------------------------
@@ -167,9 +169,14 @@ def port(x, y, z, r, m1, g): # a round glass door in its ring
 port(28.9, 5.9, -8.98, 3.3, silver, 'lroom'); cyl('dgl', 28.9, 5.86, 5.94, -8.95, 3.2, gloss, group='lroom', axis='z', col=False, bevel=0, seg=64); box('dpn', 22.8, 35.2, 10.4, 11.6, -9.02, -8.94, gloss, group='lroom', bevel=.02, col=False)
 MX, MY, MZ, DR = 14.2, 5.9, -13.3, 4.8; W0, W1 = 8.4, 20.0
 for q in ((W0, W0 + .45, 0, HIGH, -18, -9), (W1 - .45, W1, 0, HIGH, -18, -9), (W0, W1, 0, .5, -18, -9)): box('wm', *q, enamel, group='lroom', bevel=.12)
+for q in ((W0 - .03, W0 + .62, 0, HIGH - .01), (W1 - .62, W1 + .03, 0, HIGH - .01)): box('wmp', *q, -9.7, -8.96, enamel, group='lroom', bevel=.1, col=False) # front frame, a hair proud of the panels behind it
+for q in ((W0 + .5, W1 - .5, .01, .62), (W0 + .5, W1 - .5, HIGH - .62, HIGH - .015)): box('wmp2', *q, -9.7, -8.975, enamel, group='lroom', bevel=.05, col=False)
 HX0, HX1, HZ0, HZ1 = MX - 2, MX + 2, -15.6, -11.4
 for q in ((W0, HX0, -18, -9), (HX1, W1, -18, -9), (HX0, HX1, -18, HZ0), (HX0, HX1, HZ1, -9)): box('wmt', q[0], q[1], HIGH - .45, HIGH, q[2], q[3], enamel, group='lroom', bevel=.04, tag='soft', friction=.8)
 for q in ((HX0 - .1, HX0, HZ0, HZ1), (HX1, HX1 + .1, HZ0, HZ1), (HX0, HX1, HZ0 - .1, HZ0), (HX0, HX1, HZ1, HZ1 + .1)): box('wmc', q[0], q[1], 10.2, HIGH - .4, q[2], q[3], rubber, group='lroom', bevel=0)
+def ringsolid(x, y, r, n=16): # the raised ring is solid too
+    for i in range(n): collide(type='hull', verts=[c for a in (i, i + 1) for q in (r - .28, r + .28) for z in (-9.1, -8.72) for c in (q * math.cos(2 * pi * a / n), q * math.sin(2 * pi * a / n), z)], pos=(x, y, 0))
+ringsolid(28.9, 5.9, 3.3); ringsolid(MX, MY, 3.45)
 def plate(z0, z1, r, m1, n=72): # square front with a round opening
     def f(bm):
         for z, fl in ((z0, 0), (z1, 1)):
@@ -236,14 +243,17 @@ cyl('st', -20.5, 3.6, 4.1, 6.4, 1.7, walnut, bevel=.12, tag='soft')
 for k in range(3): a = k * 2.094 + .4; tube('stl', [(-20.5 + math.cos(a) * 1.0, 3.7, 6.4 + math.sin(a) * 1.0), (-20.5 + math.cos(a) * 1.55, 0, 6.4 + math.sin(a) * 1.55)], .16, walnut); solidc(-20.5 + math.cos(a) * 1.3, 0, 3.7, 6.4 + math.sin(a) * 1.3, .3)
 for i, m1 in enumerate((terry, terryb)): box('fld', -21.6, -19.4, 4.1 + i * .4, 4.48 + i * .4, 5.6, 7.2, m1, bevel=.17, col=False)
 solid(-21.6, -19.4, 4.1, 4.88, 5.6, 7.2, tag='soft')
-model('wicker_basket_02', -8.6, 0, 8.6, height=5.6, col=None, ry=2.2); solidc(-8.6, 0, 4.6, 8.6, 2.6)
+def basket(x, z, h, ry):  # solid right down to the floor, so nobody gets wedged under its round side
+    o = model('wicker_basket_02', x, 0, z, height=h, col=None, ry=ry); v = hull(o, 40); v = [v[k:k + 3] for k in range(0, len(v), 3)]; g = game(o.location); lo = min(a[1] for a in v)
+    collide(type='hull', verts=[c for a in v + [[a[0], lo, a[2]] for a in v if a[1] < lo + h * .55] for c in a], pos=g)
+basket(-9.4, 8.2, 4.4, 2.2)
 model('potted_plant_04', -33.2, 0, 1.6 + 0, height=8.5, col=None, ry=.6) if 0 else None
-model('pachira_aquatica_01', -11, 0, 14.6, height=13, col=None, ry=.6); solidc(-11, 0, 3.6, 14.6, 1.9)
+model('potted_plant_04', -12, 0, 15.7, height=7.6, col=None, ry=.6); solidc(-12, 0, 3.6, 15.7, 2.15)
 # toilet
 lathe('wcb', [(0, 0), (1.5, 0), (1.3, .8), (1.35, 1.8), (1.9, 3.2), (2.0, 3.9), (0, 3.9)], (-13.6, 0, 0.6), enamel, group='wc'); 
 o = GROUP.pop('wc')[0]; bpy.data.objects.remove(o)
 # laundry things
-model('wicker_basket_02', 4.2, 0, 15.2, height=5.2, col=None, ry=1.1); solidc(4.2, 0, 4.4, 15.2, 2.5)
+basket(4.3, 15.5, 3.4, 0)
 box('rugl', 9.5, 24, 0, .1, -5.4, 2.2, terry, group='lroom', bevel=.05)
 model('potted_plant_04', 32.6, 0, 16.0, height=4.4, col=None, ry=.7) if 0 else None
 def bottle(x, y, z, h, r, m1, m2, g):
@@ -255,7 +265,7 @@ solid(1.5, 4.4, 17, 19, -17.7, -15.7, tag='soft')
 box('cab', 1.0, 7.4, 0, 7.4, -18, -12.6, oak, group='lroom', bevel=.05)
 for i in range(2): box('cabf', 1.1 + i * 3.15, 4.15 + i * 3.15, .3, 7.2, -12.66, -12.52, white, group='lroom', bevel=.04, col=False)
 # ironing board leaning on the wall, folded away
-o = box('irb', 23.2, 26.2, .2, 14.4, 17.2, 17.55, sock2, group='lroom', bevel=.17, col=False); solid(23.2, 26.2, 0, 14.4, 17.1, 18)
+o = box('irb', 23.2, 26.2, .2, 14.4, 17.2, 17.55, terryb, group='lroom', bevel=.17, col=False); solid(23.2, 26.2, 0, 14.4, 17.1, 18)
 def sheet(x0, x1, z, y0, y1, m1): # a sheet drying on its own line at the front
     def go(bm):
         n = 60; top = []; bot = []
@@ -265,7 +275,7 @@ def sheet(x0, x1, z, y0, y1, m1): # a sheet drying on its own line at the front
 linen = mat('jersey', tex='cotton_jersey', size=8, tint=(.86, .84, .80))
 # lamps: warm globes over the stone shelf and the folding table
 for x, y, z, g in ((-7, 14.2, -10.2, 'room'), (-27, 15.6, 4, 'room'), (7.2, 15.2, 7.4, 'lroom'), (24.5, 17.6, -5.6, 'lroom')):
-    cyl('lpc', x, y + 1, 25.95, z, .035, black, group=g, col=False, seg=8, bevel=0); lathe('lpg', [(0, -.95), (.55, -.8), (.95, -.3), (1.0, 0), (.88, .45), (.5, .85), (.2, .98), (0, 1)], (x, y, z), lampglow, group=g, seg=32); cyl('lpb', x, y + .9, y + 1.2, z, .22, brass, group=g, col=False); solidc(x, y - .9, y + 1, z, .9)
+    cyl('lpc', x, y + 1, 25.95, z, .035, black, group=g, col=False, seg=8, bevel=0); lathe('lpg', [(0 if k in (0, 14) else math.sin(k * pi / 14), -math.cos(k * pi / 14)) for k in range(15)], (x, y, z), lampglow, group=g, seg=40); cyl('lpb', x, y + .9, y + 1.2, z, .16, brass, group=g, col=False); solidc(x, y - .9, y + 1, z, .9); solidc(x, y + 1, 25.95, z, .12)
 
 # ---- artifacts: a rubber duck, a toy sailing boat, an old radio (the last two made here, plain and with nobody aboard) ---------
 o = model('rubber_duck_toy', 0, 0, 0, height=1.0, group='f', col=None); o.name = 'art_duck'
@@ -287,6 +297,8 @@ def sail(pts):
 sail(((-.04, .2), (-.04, 1.1), (-.55, .2))); sail(((.08, .22), (.08, 1.02), (.55, .16))); art('art_ship', 'as')
 box('rb', -.62, .62, 0, .78, -.2, .2, terra, group='ar', bevel=.1, col=False); cyl('rs', -.24, .4 - .03, .4 + .03, .2, .27, bristle, group='ar', axis='z', col=False, bevel=.01); cyl('rk', .33, .5 - .03, .5 + .03, .21, .14, brass, group='ar', axis='z', col=False, bevel=.01); box('rw', .14, .52, .14, .26, .19, .215, paper, group='ar', bevel=.01, col=False); tube('rh', [(-.45, .76, 0), (-.4, .98, 0), (.4, .98, 0), (.45, .76, 0)], .03, brass, group='ar'); tube('ra', [(.5, .76, -.1), (.85, 1.45, -.1)], .012, silver, group='ar'); art('art_radio', 'ar')
 
+for o in list(GROUP.get('decor', [])): # the baskets and the plant are far denser than a 10 cm hero needs
+    md = o.modifiers.new('d', 'DECIMATE'); md.ratio = .42; apply(o)
 write_geo(os.path.join(HERE, '..', 'src', 'levels', 'house', 'laundry.geo.json'))
 print('GEO', len(STATICS), 'statics', len(MOVERS), 'movers', len(PROPS), 'props', {k: len(v) for k, v in GROUP.items()})
 for g in ('room', 'lroom', 'decor'): join_group(g)
