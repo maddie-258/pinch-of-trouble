@@ -125,9 +125,9 @@ export class Player {
     const gb = hit ? hit.collider.parent() : null;
     let gv = [0, 0, 0];
     if (gb && !gb.isFixed()) gv = v3(gb.velocityAtPoint(xyz([p[0], p[1] - gap, p[2]])));
-    const tag = hit && sim.tags.get(hit.collider.handle), sloped = tag === 'slip' || tag === 'ramp'; let nrm = null;
+    const tag = hit && sim.tags.get(hit.collider.handle), drum = tag === 'drum', sloped = tag === 'slip' || tag === 'soap' || tag === 'ramp' || drum; let nrm = null;
     if (sloped) { const h2 = sim.world.castRayAndGetNormal(new sim.R.Ray(xyz(p), { x: 0, y: -1, z: 0 }), 1.6, true, sim.R.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, b); if (h2 && h2.normal.y > .5) nrm = v3(h2.normal); }
-    const relVy = v[1] - gv[1] + (nrm ? clamp((nrm[0] * v[0] + nrm[2] * v[2]) / nrm[1], -9, 9) : 0); // on a slope, moving along it is not falling
+    const relVy = v[1] - (drum && nrm ? 0 : gv[1]) + (nrm ? clamp((nrm[0] * v[0] + nrm[2] * v[2]) / nrm[1], -9, 9) : 0); // on a slope, moving along it is not falling
     if (this.rising && relVy < 0.5) this.rising = false;
     this.grounded = !!hit && gap < T.ride + (wasGrounded ? 0.2 : 0.05) && !this.rising && this.boosted <= 0 && ny > 0.6;
     this.groundBody = this.grounded ? gb : null; this.groundVel = gv;
@@ -135,7 +135,7 @@ export class Player {
     if (this.grounded) {
       if (!wasGrounded && this.lastVy < -3) {
         sim.emit('land', { p: this.index, v: -this.lastVy, pos: this.feet });
-        if (this.lastVy < -T.smashSpeed && this.groundTag !== 'soft' && this.groundTag !== 'slip') return this.die('smash');
+        if (this.lastVy < -T.smashSpeed && !['soft', 'slip', 'soap', 'drum'].includes(this.groundTag) && !sim.level.padded?.(this)) return this.die('smash');
       }
       this.air = 0; this.airDash = true;
       const f = clamp((T.ride - gap) * 620 - relVy * 42, -120, 320) * m;
@@ -150,11 +150,12 @@ export class Player {
     const slow = this.held ? 0.62 : this.using ? 0.25 : 1;
     let want = [inp.mx * s * T.runSpeed * slow, 0, inp.mz * s * T.runSpeed * slow];
     if (this.dashT > 0) { this.dashT -= dt; want = mul(this.dashDir, T.dashSpeed); }
-    const base = this.grounded ? gv : [0, 0, 0];
+    const base = this.grounded ? gv : sim.level.frame?.(sim, this) || [0, 0, 0]; // inside something that turns, even a jump goes along with it
+    if (drum && this.grounded && nrm) want = [want[0] * nrm[1] + nrm[0] * 2.5, 0, want[2] + nrm[2] * 2.5]; // uphill is slower, and the curved wall lets you slip back a little
     let dvx = want[0] + base[0] - v[0], dvz = want[2] + base[2] - v[2];
     const acc = (this.dashT > 0 ? 260 : this.grounded ? T.groundAccel : (this.coast > 0 ? (ml > 0.05 ? 3 : 0) : ml > 0.05 ? T.airAccel : 7)) * (this.tumble > 0 ? 0.15 : 1) * dt;
     const dl = Math.hypot(dvx, dvz); if (dl > acc) { dvx *= acc / dl; dvz *= acc / dl; }
-    if (this.groundTag === 'slip' && nrm) { // silky cloth: gravity does the running, you only steer
+    if ((this.groundTag === 'slip' || this.groundTag === 'soap') && nrm) { // silky cloth: gravity does the running, you only steer
       const g = T.gravity * nrm[1], dl2 = Math.hypot(nrm[0], nrm[2]) || 1, dn = [nrm[0] / dl2, nrm[2] / dl2], al = inp.mx * s * dn[0] + inp.mz * s * dn[1], ac = [inp.mx * s - dn[0] * al * .75, inp.mz * s - dn[1] * al * .75], va = v[0] * dn[0] + v[2] * dn[1];
       dvx = (nrm[0] * g + ac[0] * 26 - (v[0] - va * dn[0]) * 4 - va * dn[0] * 1.35) * dt; dvz = (nrm[2] * g + ac[1] * 26 - (v[2] - va * dn[1]) * 4 - va * dn[1] * 1.35) * dt;
     }
@@ -166,9 +167,9 @@ export class Player {
     this.jumpBuf = inp.jump && !this.prevJump ? T.jumpBuffer : Math.max(0, this.jumpBuf - dt);
     if (this.jumpBuf > 0 && !this.carry && (this.grounded || this.air < T.coyote) && !this.rising && this.tumble <= 0) {
       v = this.vel;
-      b.setLinvel({ x: v[0], y: T.jumpSpeed + Math.max(0, gv[1]), z: v[2] }, true);
+      b.setLinvel({ x: v[0], y: T.jumpSpeed * (this.groundTag === 'soap' ? .4 : 1) /* nothing to push off from */ + (drum ? 0 : Math.max(0, gv[1])), z: v[2] }, true);
       if (gb && gb.isDynamic()) gb.applyImpulseAtPoint({ x: 0, y: -T.jumpSpeed * m * 0.5, z: 0 }, xyz([p[0], p[1] - gap, p[2]]), true);
-      this.rising = true; this.grounded = false; this.air = 1; this.jumpBuf = 0; this.jumped = true;
+      this.rising = true; this.grounded = false; this.air = 1; this.jumpBuf = 0; this.jumped = true; if (this.groundTag === 'soap') this.coast = .5;
       sim.emit('jump', { p: this.index, pos: this.feet });
     }
     if (this.jumped && !inp.jump && this.rising && this.boosted <= 0) { v = this.vel; if (v[1] > 3) b.setLinvel({ x: v[0], y: v[1] * 0.86, z: v[2] }, true); }

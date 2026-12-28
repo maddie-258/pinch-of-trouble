@@ -15,3 +15,12 @@ test('living room: the robot\'s routes are free', async () => {
   }
   assert.deepEqual(bad, []); for (const l of brain.links) assert.ok(seen.has(l[0] + l[1]) || l[2] !== 'walk', 'never tried ' + l);
 });
+test('bathroom and laundry: the robot\'s routes are free', async () => {
+  const { STATES: WASH } = await import('./laundry.steps.js'), { default: wash } = await import('../src/levels/house/laundry.bot.js'), bad = [], seen = new Set();
+  for (const cp of [1, 5, 7, 9]) {
+    const sim = await makeSim({ room: 'laundry' }); Object.assign(sim.S, WASH[cp]); for (let i = 0; i < 200; i++) sim.step(); sim.players.forEach((p, i) => p.teleport([0, 40, i * 3])); sim.world.step(); const b = new Bot(sim, 0, wash);
+    for (const [x, y, kind, open] of wash.links) { if (open && !open(sim.S)) continue; seen.add(x + y); if (kind === 'walk' && (!b.walkable(wash.nodes[x], wash.nodes[y]) || !b.walkable(wash.nodes[y], wash.nodes[x]))) bad.push(`cp${cp} ${x}-${y}`); }
+    for (const n in wash.nodes) { const q = wash.nodes[n], f = b.floor(q[0], q[2], q[1]); if (cp === 5 && n !== 'dr' && (f === null || Math.abs(f - q[1]) > .25)) bad.push(`no floor at ${n} (${f})`); } sim.free();
+  }
+  assert.deepEqual(bad, []); for (const l of wash.links) assert.ok(seen.has(l[0] + l[1]) || l[2] !== 'walk', 'never tried ' + l);
+});

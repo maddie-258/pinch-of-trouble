@@ -2,6 +2,8 @@
 import { makeSim, Bots } from './helpers.js';
 import { rng } from './follower.js';
 import { STATES } from './living.steps.js';
+import { STATES as WASH } from './laundry.steps.js';
+import { onBoard, onLedge, onDryer, onWasher, inDrum } from '../src/levels/house/laundry.js';
 const A = { bread: 1, breadDoor: 1 }, B = { ...A, board: 1, boardOut: 1 }, D = { ...B, iceGone: 1, ice: 0 }, E = { ...D, hobOff: 1 }, G = { ...E, onShelf: 1, both_up: 1 }, H = { ...G, hood: 1, hoodDone: 1 };
 const W = (f) => f[2] < -12.9; // on the worktop side
 /** state, checkpoint, where to start, where to run to, and what counts as having skipped it */
@@ -45,7 +47,17 @@ export const LIVING = {
   mantel: { set: V[5], cp: 5, from: [15.2, 13.7, -13.6], to: [25, 13.5, -3], lane: [-7, 3], past: (f, S) => f[0] > 23.4 && up(f, 13.2) && f[2] > -7.2 },
   floor: { set: V[4], cp: 4, from: [10, 6.2, -14], to: [18, 0, 18], lane: [-12, 18], past: (f, S) => f[1] < 1 && !S.run },
 };
-export const ROOMS = { kitchen: GATES, dining: DINING, living: LIVING };
+const Y = WASH, climbed = (f, S) => { if (onBoard(f) && [0, 1, 2, 3, 4, 5, 6].some((i) => S['g' + i] > .3)) S.legit = 1; return !S.legit; }, blown = (S) => { if (S.a0 > .5 || S.a1 > .5 || S.a2 > .5) S.legit = 1; return S.legit; };
+/** The bathroom and laundry. */
+export const LAUNDRY = {
+  board: { set: Y[0], cp: 0, from: [-30, 0, 9], to: [-30, 6, -7], lane: [-8, -5], past: (f, S) => climbed(f, S) && up(f, 5.7) && f[0] < -25 && f[2] < -5.3 }, boardLeft: { set: Y[0], cp: 0, from: [-34, 0, -2], to: [-31, 6, -7], lane: [-8, 2], past: (f, S) => climbed(f, S) && up(f, 5.7) && f[0] < -25 && f[2] < -5.3 }, boardRight: { set: Y[0], cp: 0, from: [-26, 0, -3], to: [-29, 6, -7], lane: [-8, 2], past: (f, S) => climbed(f, S) && up(f, 5.7) && f[0] < -25 && f[2] < -5.3 },
+  bath: { set: Y[1], cp: 1, from: [-26.4, 6, -6.8], to: [-14.6, 6, -12], lane: [-15, -6.5], past: (f, S) => f[0] > -16.1 && up(f, 5.7) && !S.know }, niche: { set: Y[1], cp: 1, from: [-35, 9.1, -7.5], to: [-14.6, 6, -12], lane: [-16, -6], past: (f, S) => f[0] > -16.1 && up(f, 5.7) && !S.know }, bathFloor: { set: Y[0], cp: 0, from: [-18, 0, -5], to: [-13, 7.2, -13], lane: [-14, -8], past: (f, S) => f[0] > -16.1 && up(f, 5.7) }, hamper: { set: Y[0], cp: 0, from: [-7.5, 4.6, 7], to: [-4, 7.2, 1], lane: [-3, 6], past: (f, S) => f[0] > -16.1 && up(f, 6.8) }, stool: { set: Y[0], cp: 0, from: [-21, 4.9, 6.5], to: [-4, 7.2, 1], lane: [-7, 6], past: (f, S) => f[0] > -16.1 && up(f, 6.8) },
+  ledge: { set: Y[2], cp: 2, from: [-4, 7.2, -1], to: [-3, 10.5, 6.5], lane: [3.5, 8], past: (f) => onLedge(f) }, ledgeBrush: { set: Y[3], cp: 3, from: [-2, 7.2, .6], to: [-1.5, 10.5, 6.5], lane: [3.5, 8], past: (f) => onLedge(f) }, hatch: { set: Y[4], cp: 4, from: [-3, 10.5, 6.5], to: [7, 8, 6.5], lane: [4, 9], past: (f, S) => f[0] > .8 && !S.flap },
+  lines: { set: Y[5], cp: 5, from: [8.6, 8, 5], to: [33, 8.8, 9], lane: [2, 14], past: (f) => f[0] > 31 && up(f, 8.5) }, linesDuct: { set: Y[5], cp: 5, from: [8.6, 8, 4], to: [33, 5, -2], lane: [-6, 4], past: (f) => f[0] > 31 && up(f, 4.7) }, washer: { set: Y[5], cp: 5, from: [7, 8, 2.2], to: [14, 12.2, -13], lane: [-14, -9], past: (f) => onWasher(f) || onDryer(f) || inDrum(f) },
+  vents: { set: Y[6], cp: 6, from: [34, 8.8, 7], to: [30, 12.2, -12], lane: [-14, -6], past: (f, S) => !blown(S) && (onDryer(f) || onWasher(f)) }, radio: { set: Y[6], cp: 6, from: [35, 8.8, 7], to: [34.9, 17.3, -2], lane: [-3, 0], past: (f, S) => !blown(S) && up(f, 13) },
+  lid: { set: Y[7], cp: 7, from: [23, 12.2, -11], to: [14.2, 1, -13.3], lane: [-15, -11], past: (f, S) => inDrum(f) && !S.lid && !S.dr }, floor: { set: Y[7], cp: 7, from: [23, 12.2, -10], to: [16, 0, 17], lane: [-8, 17], past: (f, S) => f[0] > .6 && f[1] < 1 && !S.out }, floorTable: { set: Y[5], cp: 5, from: [8.6, 8, 8], to: [16, 0, 17], lane: [4, 17], past: (f, S) => f[1] < 1 && !S.out },
+};
+export const ROOMS = { kitchen: GATES, dining: DINING, living: LIVING, laundry: LAUNDRY };
 /** One attempt with random but purposeful moves. @returns how long it stood past the puzzle, and what it did */
 export async function attempt(name, seed) {
   const room = process.env.ROOM || 'kitchen', g = ROOMS[room][name], r = rng(seed * 7919 + 13), sim = await makeSim({ room }), b = new Bots(sim), me = seed % 2, o = 1 - me, front = r() < .55, how = [];

@@ -6,9 +6,11 @@ import diningBrain from '../src/levels/house/dining.bot.js';
 import { Guide as DiningGuide } from '../src/levels/house/dining.guide.js';
 import livingBrain from '../src/levels/house/living.bot.js';
 import { Guide as LivingGuide } from '../src/levels/house/living.guide.js';
+import laundryBrain from '../src/levels/house/laundry.bot.js';
+import { Guide as LaundryGuide } from '../src/levels/house/laundry.guide.js';
 import { emptyInput } from '../src/sim/player.js';
 import { makeSim } from './helpers.js';
-export const BRAINS = { kitchen: kitchenBrain, dining: diningBrain, living: livingBrain }, GUIDES = { kitchen: KitchenGuide, dining: DiningGuide, living: LivingGuide };
+export const BRAINS = { kitchen: kitchenBrain, dining: diningBrain, living: livingBrain, laundry: laundryBrain }, GUIDES = { kitchen: KitchenGuide, dining: DiningGuide, living: LivingGuide, laundry: LaundryGuide };
 export const rng = (s) => () => (s = Math.imul(s ^ s >>> 15, 2246822519) + 0x9e3779b9 | 0, (s >>> 0) / 4294967296);
 export class Follower {
   /** @param how { slow: reaction time in s, idle: chance per second of standing still, wander: chance per second of walking off, deaf: chance per second of doing the wrong thing } */

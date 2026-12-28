@@ -5,6 +5,7 @@ import { Game } from '../src/game.js';
 import kitchen from '../src/levels/house/kitchen.js';
 import dining from '../src/levels/house/dining.js';
 import living from '../src/levels/house/living.js';
+import laundry from '../src/levels/house/laundry.js';
 import { emptyInput } from '../src/sim/player.js';
 const geo = JSON.parse(readFileSync(new URL('../src/levels/house/kitchen.geo.json', import.meta.url)));
 let clock = 1000; Object.defineProperty(globalThis, 'performance', { value: { now: () => clock }, configurable: true });
@@ -19,6 +20,7 @@ class BadNet {
 }
 export const DINE = { id: 'dining', level: dining, geo: JSON.parse(readFileSync(new URL('../src/levels/house/dining.geo.json', import.meta.url))) };
 export const LIVING = { id: 'living', level: living, geo: JSON.parse(readFileSync(new URL('../src/levels/house/living.geo.json', import.meta.url))) };
+export const LAUNDRY = { id: 'laundry', level: laundry, geo: JSON.parse(readFileSync(new URL('../src/levels/house/laundry.geo.json', import.meta.url))) };
 export async function pair(room = { id: 'kitchen', level: kitchen, geo }) {
   await RAPIER.init(); const a = new BadNet(true), b = new BadNet(false); a.other = b; b.other = a;
   const A = new Game({ R: RAPIER, room, quiet: true, net: a, me: 0 }), B = new Game({ R: RAPIER, room, quiet: true, net: b, me: 1 }); A.running = B.running = true;

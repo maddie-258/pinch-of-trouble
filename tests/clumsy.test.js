@@ -37,3 +37,13 @@ test('and in the living room', async () => {
     for (const p of sim.players) assert.ok(p.pos.every(Number.isFinite) && Math.abs(p.pos[0]) < 28 && p.pos[1] > -1 && p.pos[2] > -20 && p.pos[2] < 26, 'checkpoint ' + cp + ' at ' + p.pos);
   }
 });
+
+test('and in the bathroom and laundry', async () => {
+  const { STATES } = await import('./laundry.steps.js'), brain = (await import('../src/levels/house/laundry.bot.js')).default;
+  for (let cp = 0; cp < 10; cp++) {
+    const sim = await makeSim({ room: 'laundry' }), me = cp % 2, r = rng(cp + 5), b = new Solo(sim, me, brain), c = b.cmd[me]; Object.assign(sim.S, STATES[cp]); sim.level.fresh(sim);
+    sim.players.forEach((p, i) => { p.checkpoint = cp; const k = sim.level.checkpoints[cp]; p.teleport([k.spawn[0] + (i ? .45 : -.45), k.spawn[1] + .55, k.spawn[2]], k.yaw || 0); });
+    for (let n = 0; n < 90; n++) { const a = r() * 7; Object.assign(c, { mx: Math.sin(a) * (r() > .3), mz: Math.cos(a) * (r() > .3), jump: r() > .6, dash: r() > .8, spray: r() > .7, grab: r() > .7, emote: r() > .95 ? 1 : 0, aim: [Math.sin(a), r() - .3, Math.cos(a)] }); b.tick(30); }
+    for (const p of sim.players) assert.ok(p.pos.every(Number.isFinite) && Math.abs(p.pos[0]) < 37 && p.pos[1] > -1 && p.pos[2] > -18.5 && p.pos[2] < 26, 'checkpoint ' + cp + ' at ' + p.pos);
+  }
+});
